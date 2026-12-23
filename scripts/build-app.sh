@@ -23,6 +23,7 @@ cp Support/en.lproj/Localizable.strings $app/Contents/Resources/en.lproj/
 cp "$(swift build -c release --show-bin-path)/App" $app/Contents/MacOS/$name
 identity=${SIGN_IDENTITY:-}
 [[ -z $identity && -f signing.local ]] && identity=$(<signing.local)
-codesign --force --timestamp=none --sign "${identity:--}" $app
+# The hardened runtime keeps other programs from loading code into the app and using its permissions.
+codesign --force --timestamp=none --options runtime --entitlements Support/App.entitlements --sign "${identity:--}" $app
 codesign --verify --strict $app
 echo "${app:A}"
