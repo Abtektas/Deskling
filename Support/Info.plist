@@ -10,6 +10,9 @@
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>26.0</string>
+    <key>NSDesktopFolderUsageDescription</key><string>LocalAssistant searches your Desktop when you ask it to find a file.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>LocalAssistant searches your Documents when you ask it to find a file.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>LocalAssistant searches your Downloads when you ask it to find a file.</string>
     <key>NSRemindersFullAccessUsageDescription</key><string>LocalAssistant creates a reminder only after you confirm it.</string>
 </dict>
 </plist>

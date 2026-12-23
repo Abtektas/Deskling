@@ -10,7 +10,7 @@ public struct FoundFile: Sendable, Equatable {
 public protocol MacActions: Sendable {
     /// Returns the name of the app that was opened.
     func openApp(named name: String) async throws -> String
-    func findFiles(named name: String, limit: Int) async throws -> [FoundFile]
+    func findFiles(_ query: FileQuery, limit: Int) async throws -> FileSearchResult
     func fileExists(_ path: String) -> Bool
     func openFile(_ path: String) async throws
     func showInFinder(_ path: String) async throws
@@ -86,10 +86,28 @@ public actor ToolExecutor {
         try await run("openApp", arguments) { "Opened \(try await actions.openApp(named: name))." }
     }
 
-    func findFiles(name: String, arguments: String) async throws -> String {
+    func findFiles(name: String?, kind: FileKind?, arguments: String) async throws -> String {
         try await run("findFiles", arguments) {
-            lastResults = Array(try await actions.findFiles(named: name, limit: Self.maxFiles).prefix(Self.maxFiles))
-            return lastResults.isEmpty ? "No files found." : Self.list(lastResults)
+            guard let query = FileQuery(name: name, kind: kind) else {
+                throw MacActionError.notAllowed("a file name or a type is needed")
+            }
+            // Listing every folder takes many seconds and helps nobody.
+            guard query.kind != .folder || !query.words.isEmpty else {
+                throw MacActionError.notAllowed("a folder search needs a name")
+            }
+            let result = try await actions.findFiles(query, limit: Self.maxFiles)
+            lastResults = Array(result.files.prefix(Self.maxFiles))
+            var lines: [String] = []
+            if lastResults.isEmpty {
+                lines = ["Nothing matched: \(query.summary)."]
+            } else {
+                if result.total > lastResults.count { lines = ["First \(lastResults.count) of \(result.total):"] }
+                lines.append(Self.list(lastResults))
+            }
+            if !result.blockedFolders.isEmpty {
+                lines.insert("Not searched, macOS denied access: \(result.blockedFolders.joined(separator: ", ")).", at: 0)
+            }
+            return lines.joined(separator: "\n")
         }
     }
 
@@ -131,7 +149,8 @@ public actor ToolExecutor {
         }
         let known = lastResults.filter { $0.name.caseInsensitiveCompare(file) == .orderedSame }
         if known.count == 1 { return known[0].path }
-        let found = try await actions.findFiles(named: file, limit: Self.maxFiles)
+        guard let query = FileQuery(name: file, kind: nil) else { throw MacActionError.notFound(file) }
+        let found = try await actions.findFiles(query, limit: Self.maxFiles).files
         let exact = found.filter { $0.name.caseInsensitiveCompare(file) == .orderedSame }
         if exact.count == 1 { return exact[0].path }
         if found.count == 1 { return found[0].path }

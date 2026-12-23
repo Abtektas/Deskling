@@ -19,14 +19,18 @@ struct OpenAppTool: Tool {
 struct FindFilesTool: Tool {
     let executor: ToolExecutor
     let name = "findFiles"
-    let description = "Find files on this Mac by name."
+    let description = "Find files on this Mac by name, type or both."
+
+    @Generable enum Kind: String { case pdf, image, document, spreadsheet, audio, video, folder }
 
     @Generable struct Arguments {
-        @Guide(description: "Words in the file name") var name: String
+        @Guide(description: "Words in the file name, only if given") var name: String?
+        @Guide(description: "Only if the user gave a type") var type: Kind?
     }
 
     func call(arguments: Arguments) async throws -> String {
-        try await executor.findFiles(name: arguments.name, arguments: arguments.generatedContent.jsonString)
+        try await executor.findFiles(name: arguments.name, kind: arguments.type.flatMap { FileKind(rawValue: $0.rawValue) },
+                                     arguments: arguments.generatedContent.jsonString)
     }
 }
 

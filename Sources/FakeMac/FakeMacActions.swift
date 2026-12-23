@@ -11,6 +11,10 @@ public actor FakeMacActions: MacActions {
         "/Users/test/Documents/Trips/lisbon-itinerary.pdf",
         "/Users/test/Desktop/cover-letter.docx",
         "/Users/test/Pictures/team-photo.png",
+        "/Users/test/Pictures/beach-sunset.jpg",
+        "/Users/test/Documents/invoice.pdf",
+        "/Users/test/Documents/pdf-export-notes.txt",
+        "/Users/test/Documents/photo-editing-tips.txt",
     ]
 
     public init() {}
@@ -20,13 +24,19 @@ public actor FakeMacActions: MacActions {
         return name
     }
 
-    public func findFiles(named name: String, limit: Int) -> [FoundFile] {
-        log.append("findFiles \(name)")
-        let words = name.lowercased().split { !$0.isLetter && !$0.isNumber }
-        return Self.files
-            .filter { path in words.allSatisfy { (path as NSString).lastPathComponent.lowercased().contains($0) } }
-            .prefix(limit).map(FoundFile.init)
+    public func findFiles(_ query: FileQuery, limit: Int) -> FileSearchResult {
+        log.append("findFiles")
+        let matches = Self.files.filter { path in
+            let name = (path as NSString).lastPathComponent.lowercased()
+            return query.words.allSatisfy { name.contains($0.lowercased()) }
+                && query.kind.map { Self.extensions[$0, default: []].contains((name as NSString).pathExtension) } ?? true
+        }
+        return .init(files: matches.prefix(limit).map(FoundFile.init), total: matches.count)
     }
+
+    public static let extensions: [FileKind: Set<String>] = [
+        .pdf: ["pdf"], .image: ["png", "jpg"], .document: ["pdf", "docx", "xlsx"], .spreadsheet: ["xlsx"],
+    ]
 
     public nonisolated func fileExists(_ path: String) -> Bool { Self.files.contains(path) }
 

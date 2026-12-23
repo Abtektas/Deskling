@@ -47,40 +47,48 @@ public struct SystemMacActions: MacActions {
 
     // MARK: Files
 
-    /// Spotlight search in the home folder, without ~/Library, most recently changed first.
+    /// Spotlight search in the home folder, ordered by `FileRanking`.
     @concurrent
-    public func findFiles(named name: String, limit: Int) async throws -> [FoundFile] {
-        guard let text = Self.spotlightQuery(for: name),
-              let query = MDQueryCreate(nil, text as CFString, nil, nil) else { return [] }
+    public func findFiles(_ query: FileQuery, limit: Int) async throws -> FileSearchResult {
+        guard let text = query.spotlight else { return .init(files: [], total: 0) }
+        let blocked = Self.blockedFolders()
+        try Task.checkCancellation()
+        let dateAttributes = [kMDItemLastUsedDate!, kMDItemContentModificationDate!, kMDItemDateAdded!]
         let home = NSHomeDirectory()
-        MDQuerySetSearchScope(query, [home] as CFArray, 0)
-        guard MDQueryExecute(query, CFOptionFlags(kMDQuerySynchronous.rawValue)) else {
+        guard let search = MDQueryCreate(nil, text as CFString, dateAttributes as CFArray, nil) else {
+            return .init(files: [], total: 0, blockedFolders: blocked)
+        }
+        MDQuerySetSearchScope(search, [home, "\(home)/\(FileRanking.iCloudDrive)"] as CFArray, 0)
+        guard MDQueryExecute(search, CFOptionFlags(kMDQuerySynchronous.rawValue)) else {
             throw MacActionError.notAllowed("Spotlight search failed")
         }
-        let paths = (0..<min(MDQueryGetResultCount(query), 2000)).compactMap { index -> String? in
-            guard let item = MDQueryGetResultAtIndex(query, index) else { return nil }
-            return MDItemCopyAttribute(Unmanaged<MDItem>.fromOpaque(item).takeUnretainedValue(), kMDItemPath) as? String
+        let found = (0..<MDQueryGetResultCount(search)).compactMap { index -> FileRanking.Candidate? in
+            guard let result = MDQueryGetResultAtIndex(search, index) else { return nil }
+            let item = Unmanaged<MDItem>.fromOpaque(result).takeUnretainedValue()
+            guard let path = MDItemCopyAttribute(item, kMDItemPath) as? String else { return nil }
+            let dates = dateAttributes.compactMap { attribute in
+                MDQueryGetAttributeValueOfResultAtIndex(search, attribute, index)
+                    .map { Unmanaged<CFTypeRef>.fromOpaque($0).takeUnretainedValue() } as? Date
+            }
+            return .init(path: path, date: dates.max() ?? .distantPast)
         }
-        func changed(_ path: String) -> Date {
-            (try? URL(filePath: path).resourceValues(forKeys: [.contentModificationDateKey]))?
-                .contentModificationDate ?? .distantPast
-        }
-        return paths
-            .filter { !$0.hasPrefix(home + "/Library/") }
-            .map { ($0, changed($0)) }
-            .sorted { $0.1 > $1.1 }
-            .prefix(limit)
-            .map { FoundFile(path: $0.0) }
+        let ranking = FileRanking(home: home) { FileManager.default.fileExists(atPath: $0 + "/.git") }
+        let ranked = ranking.rank(found, for: query)
+        return .init(files: ranked.prefix(limit).map { FoundFile(path: $0.path) }, total: ranked.count,
+                     blockedFolders: blocked)
     }
 
-    /// Every word must be in the name. Quotes, backslashes and wildcards are dropped, so the text
-    /// cannot change the query.
-    static func spotlightQuery(for name: String) -> String? {
-        let words = name.split(whereSeparator: \.isWhitespace)
-            .map { $0.filter { !"\"\\*'".contains($0) } }
-            .filter { !$0.isEmpty }
-        guard !words.isEmpty else { return nil }
-        return words.map { "kMDItemFSName == \"*\($0)*\"cd" }.joined(separator: " && ")
+    /// Spotlight silently leaves out folders the app may not read. Reading them first makes macOS ask
+    /// the user once, and shows which ones are still off limits.
+    private static func blockedFolders() -> [String] {
+        ["Desktop", "Documents", "Downloads"].filter { folder in
+            do {
+                _ = try FileManager.default.contentsOfDirectory(atPath: NSHomeDirectory() + "/" + folder)
+                return false
+            } catch {
+                return (error as? CocoaError)?.code == .fileReadNoPermission
+            }
+        }
     }
 
     public func fileExists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
@@ -166,6 +174,8 @@ public struct SystemMacActions: MacActions {
         guard try await store.requestFullAccessToReminders() else {
             throw MacActionError.notAllowed("Reminders access is off in System Settings > Privacy & Security")
         }
+        // The permission dialog can stay open for long. A reply stopped meanwhile must not create anything.
+        try Task.checkCancellation()
         guard let list = store.defaultCalendarForNewReminders() else {
             throw MacActionError.notFound("a default Reminders list")
         }

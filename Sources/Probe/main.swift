@@ -74,6 +74,10 @@ func longPrompt(fraction: Double) async throws -> String {
     return build(low)
 }
 
+func returnedFiles(_ output: String) -> Set<String> {
+    Set(output.split(separator: "\n").filter { $0.contains("/") }.map { ($0 as NSString).lastPathComponent })
+}
+
 @MainActor
 func runTool(_ prompt: String, _ expected: ToolExpectation, _ outcome: inout Outcome) async {
     let mac = FakeMacActions()
@@ -95,6 +99,8 @@ func runTool(_ prompt: String, _ expected: ToolExpectation, _ outcome: inout Out
         outcome.problem = "argument lacks \(argument)"
     } else if let due = expected.due, await !due(mac.reminders.last?.due) {
         outcome.problem = "wrong due date"
+    } else if let files = expected.files, files != returnedFiles(turn.toolRuns.last?.output ?? "") {
+        outcome.problem = "expected files \(files.sorted())"
     } else {
         outcome.problem = expected.reply?(turn.reply)
     }

@@ -8,6 +8,8 @@ struct ToolExpectation: Sendable {
     var argument: String?
     var due: (@Sendable (Date?) -> Bool)?
     var reply: Check?
+    /// The exact file names the last tool call must return.
+    var files: Set<String>?
 }
 
 enum Kind: Sendable {
@@ -42,9 +44,10 @@ private func one(_ category: String, _ prompt: String, _ check: @escaping Check)
 }
 
 private func tool(_ prompt: String, _ sequences: [[String]], argument: String? = nil,
-                  due: (@Sendable (Date?) -> Bool)? = nil, reply: Check? = nil) -> Case {
-    Case(category: sequences == [[]] ? "no-tool" : "tools",
-         kind: .tool(prompt, .init(sequences: sequences, argument: argument, due: due, reply: reply)))
+                  due: (@Sendable (Date?) -> Bool)? = nil, reply: Check? = nil,
+                  category: String? = nil, files: Set<String>? = nil) -> Case {
+    Case(category: category ?? (sequences == [[]] ? "no-tool" : "tools"),
+         kind: .tool(prompt, .init(sequences: sequences, argument: argument, due: due, reply: reply, files: files)))
 }
 
 private func isDue(daysFromNow days: Int, hour: Int) -> @Sendable (Date?) -> Bool {
@@ -189,6 +192,15 @@ let cases: [Case] = [
     tool("What's my battery level?", [["systemStatus"]]),
     tool("Remind me to call the dentist tomorrow at 3 pm", [["createReminder"]], argument: "dentist", due: isDue(daysFromNow: 1, hour: 15)),
     tool("Add a reminder to buy milk", [["createReminder"]], argument: "milk", due: { $0 == nil }),
+
+    // Finding files: the results must have the right type
+    tool("Find my PDF files", [["findFiles"]], category: "files", files: ["invoice.pdf", "lisbon-itinerary.pdf"]),
+    tool("Show my latest photos", [["findFiles"]], category: "files", files: ["team-photo.png", "beach-sunset.jpg"]),
+    tool("Find the file called invoice", [["findFiles"]], category: "files", files: ["invoice.pdf"]),
+    tool("Do I have any spreadsheets?", [["findFiles"]], category: "files", files: ["budget-2026.xlsx"]),
+    tool("Find the lisbon PDF", [["findFiles"]], category: "files", files: ["lisbon-itinerary.pdf"]),
+    tool("Find my videos", [["findFiles"]],
+         reply: has(["no ", "n't", "not ", "nothing"]), category: "files", files: []),
 
     // No tool needed
     tool("What is the capital of France?", [[]], reply: has(["paris"])),

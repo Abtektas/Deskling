@@ -49,7 +49,7 @@ private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
     @Test func otherToolsDoNotAsk() async throws {
         let (executor, _, recorder) = makeExecutor(accepting: false)
         _ = try await executor.openApp(name: "Safari", arguments: "{}")
-        _ = try await executor.findFiles(name: "budget", arguments: "{}")
+        _ = try await executor.findFiles(name: "budget", kind: nil, arguments: "{}")
         _ = try await executor.openFile(budgetPath, inFinder: true, arguments: "{}")
         _ = try await executor.systemStatus(arguments: "{}")
         #expect(await recorder.requests.isEmpty)
@@ -178,12 +178,6 @@ private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
 }
 
 @Suite struct SystemMacTests {
-    @Test func spotlightQueryCannotBeEscaped() {
-        #expect(SystemMacActions.spotlightQuery(for: "tax 2026") == "kMDItemFSName == \"*tax*\"cd && kMDItemFSName == \"*2026*\"cd")
-        #expect(SystemMacActions.spotlightQuery(for: "a\"||*") == "kMDItemFSName == \"*a||*\"cd")
-        #expect(SystemMacActions.spotlightQuery(for: " * ") == nil)
-    }
-
     @Test func refusesToOpenFilesThatRunCode() throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -212,4 +206,97 @@ private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
         let names = Set(SystemMacActions.installedApps().map(\.lastPathComponent))
         #expect(names.isSuperset(of: ["Safari.app", "Calendar.app", "Finder.app"]))
     }
+}
+
+@Suite struct FileSearchTests {
+    private let home = "/Users/test"
+
+    private func rank(_ paths: [String], name: String? = nil, kind: FileKind? = nil, repositories: Set<String> = []) throws -> [String] {
+        // Later paths are newer.
+        let candidates = paths.enumerated().map {
+            FileRanking.Candidate(path: "\(home)/\($0.element)", date: Date(timeIntervalSince1970: Double($0.offset)))
+        }
+        let query = try #require(FileQuery(name: name, kind: kind))
+        return FileRanking(home: home) { repositories.contains($0) }.rank(candidates, for: query)
+            .map { String($0.path.dropFirst(home.count + 1)) }
+    }
+
+    @Test func queryFiltersByNameAndType() {
+        #expect(FileQuery(name: "tax 2026", kind: nil)?.spotlight
+            == "kMDItemFSName == \"*tax*\"cd && kMDItemFSName == \"*2026*\"cd")
+        #expect(FileQuery(name: nil, kind: .pdf)?.spotlight == "(kMDItemContentTypeTree == \"com.adobe.pdf\")")
+        #expect(FileQuery(name: "tax", kind: .spreadsheet)?.spotlight == "kMDItemFSName == \"*tax*\"cd && "
+            + "(kMDItemContentTypeTree == \"public.spreadsheet\" || kMDItemContentTypeTree == \"public.comma-separated-values-text\")")
+    }
+
+    @Test func sourceFilesAreNotMedia() {
+        #expect(FileQuery(name: nil, kind: .video)?.spotlight == "(kMDItemContentTypeTree == \"public.movie\")"
+            + " && kMDItemFSName != \"*.ts\"c && kMDItemFSName != \"*.mts\"c")
+    }
+
+    @Test func folderSearchNeedsAName() async throws {
+        let (executor, mac, _) = makeExecutor(accepting: false)
+        #expect(try await executor.findFiles(name: nil, kind: .folder, arguments: "{}").contains("needs a name"))
+        #expect(await mac.log.isEmpty)
+    }
+
+    @Test func queryCannotBeEscaped() {
+        #expect(FileQuery(name: "a\"||*", kind: nil)?.spotlight == "kMDItemFSName == \"*a||*\"cd")
+        #expect(FileQuery(name: "*", kind: nil)?.spotlight == nil)
+        #expect(FileQuery(name: " ", kind: nil) == nil)
+        #expect(FileQuery(name: "my files", kind: nil) == nil)
+    }
+
+    @Test func wordsForATypeSelectTheType() {
+        #expect(FileQuery(name: "PDF files", kind: nil) == FileQuery(name: nil, kind: .pdf))
+        #expect(FileQuery(name: "latest photos", kind: .image) == FileQuery(name: nil, kind: .image))
+        #expect(FileQuery(name: "invoice pdf", kind: .pdf)?.words == ["invoice"])
+        #expect(FileQuery(name: "team photo", kind: nil)?.words == ["team", "photo"])
+        #expect(FileQuery(name: "budget.pdf", kind: .pdf)?.words == ["budget.pdf"])
+    }
+
+    @Test func personalFilesComeFirstThenNewest() throws {
+        #expect(try rank(["Documents/old.pdf", "Downloads/new.pdf", "Music/other.pdf",
+                          "Library/Mobile Documents/com~apple~CloudDocs/cloud.pdf"], kind: .pdf)
+            == ["Library/Mobile Documents/com~apple~CloudDocs/cloud.pdf", "Downloads/new.pdf", "Documents/old.pdf", "Music/other.pdf"])
+    }
+
+    @Test func developerFilesAreLeftOutOfTypeSearches() throws {
+        let paths = ["Documents/a.pdf", "Documents/repo/docs/b.pdf", "Qt/6.12.0/c.pdf", "Documents/web/node_modules/d.pdf"]
+        let repositories: Set = ["/Users/test/Documents/repo"]
+        #expect(try rank(paths, kind: .pdf, repositories: repositories) == ["Documents/a.pdf"])
+        #expect(try rank(Array(paths.dropFirst()), kind: .pdf, repositories: repositories).count == 3)
+        #expect(try rank(paths, name: ".pdf", repositories: repositories).first == "Documents/a.pdf")
+        #expect(try rank(paths, name: ".pdf", repositories: repositories).count == 4)
+    }
+
+    @Test func hiddenAndLibraryFilesAreNeverShown() throws {
+        #expect(try rank(["Library/x.pdf", ".cache/x.pdf", "Documents/.secret/x.pdf"], kind: .pdf).isEmpty)
+    }
+
+    @Test func exactNameWins() throws {
+        #expect(try rank(["Documents/invoice.pdf", "Documents/invoice-template.docx"], name: "Invoice").first == "Documents/invoice.pdf")
+    }
+
+    @Test func outputSaysWhatMatchedAndWhatWasNotSearched() async throws {
+        let (executor, _, _) = makeExecutor(accepting: false)
+        #expect(try await executor.findFiles(name: nil, kind: .video, arguments: "{}") == "Nothing matched: type video.")
+        #expect(try await executor.findFiles(name: nil, kind: .pdf, arguments: "{}").split(separator: "\n").count == 2)
+        #expect(try await executor.findFiles(name: nil, kind: nil, arguments: "{}").hasPrefix("Failed"))
+        let blocked = ToolExecutor(actions: BlockedMac(), confirm: { _ in false }, record: { _ in })
+        let output = try await blocked.findFiles(name: nil, kind: .pdf, arguments: "{}")
+        #expect(output == "Not searched, macOS denied access: Documents.\nFirst 1 of 12:\n/a.pdf")
+    }
+}
+
+private struct BlockedMac: MacActions {
+    func openApp(named name: String) -> String { name }
+    func findFiles(_ query: FileQuery, limit: Int) -> FileSearchResult {
+        .init(files: [.init(path: "/a.pdf")], total: 12, blockedFolders: ["Documents"])
+    }
+    func fileExists(_ path: String) -> Bool { false }
+    func openFile(_ path: String) {}
+    func showInFinder(_ path: String) {}
+    func systemStatus() -> String { "" }
+    func createReminder(title: String, due: Date?) {}
 }
