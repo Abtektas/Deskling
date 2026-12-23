@@ -6,7 +6,7 @@ set -euo pipefail
 cd "${0:A:h}/.."
 
 # The only place that sets the app's name, bundle identifier and history folder.
-name=LocalAssistant
+name=Deskling
 
 # The Command Line Tools lack the FoundationModels macro plugin, and the code uses macOS 27 types.
 sdk=$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || echo 0)

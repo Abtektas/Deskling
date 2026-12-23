@@ -1,4 +1,4 @@
-# LocalAssistant
+# Deskling
 
 A small macOS chat app that runs only on Apple's on-device model, through the Foundation Models framework. It is an experiment to see what that model can and cannot do.
 
@@ -20,7 +20,7 @@ Tested only on an M4 Mac with macOS 27.3. Not tested on M1 or on macOS 26, where
 ## Build
 
 ```bash
-./scripts/build-app.sh && open build/LocalAssistant.app
+./scripts/build-app.sh && open build/Deskling.app
 ```
 
 No developer account is needed: the build is signed ad hoc. With that signature macOS asks for permissions again after every changed build. To keep them, put the name or hash of your own signing identity in a file called `signing.local`, which git ignores.
@@ -36,7 +36,7 @@ macOS asks for each one the first time it is needed.
 
 ## Privacy
 
-The app makes no network calls and has no analytics. Prompts and replies are processed by the on-device model, never by Private Cloud Compute. Conversations are stored as plain JSON files in `~/Library/Application Support/LocalAssistant`. Reminders go to your default list, which iCloud may sync.
+The app makes no network calls and has no analytics. Prompts and replies are processed by the on-device model, never by Private Cloud Compute. Conversations are stored as plain JSON files in `~/Library/Application Support/Deskling`. Reminders go to your default list, which iCloud may sync.
 
 ## Safety
 
