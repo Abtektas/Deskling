@@ -151,7 +151,7 @@
 "Turn the brief on in Settings first" = "Turn the brief on in Settings first";
 "Turn the brief on to add a feed: the app has to connect to it once." = "Turn the brief on to add a feed: the app has to connect to it once.";
 "Type a message below, or start with a ready-made prompt. You can change it before you send it. Conversations stay on this Mac." = "Type a message below, or start with a ready-made prompt. You can change it before you send it. Conversations stay on this Mac.";
-"Updated %@" = "Updated %@";
+"Updated at %@" = "Updated at %@";
 "Waiting for macOS. If a permission dialog is open, answer it to continue." = "Waiting for macOS. If a permission dialog is open, answer it to continue.";
 "Weather and safety" = "Weather and safety";
 "What can I help with?" = "What can I help with?";

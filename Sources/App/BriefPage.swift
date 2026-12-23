@@ -46,7 +46,7 @@ struct BriefPage: View {
             }
             if let footnote { Text(verbatim: footnote).font(.callout).foregroundStyle(.secondary) }
         }
-        .navigationSubtitle(Text("Updated \(brief.date, format: .relative(presentation: .named))"))
+        .navigationSubtitle(Text("Updated at \(brief.date, format: .dateTime.hour().minute())"))
     }
 
     @ViewBuilder private var notes: some View {
@@ -188,6 +188,8 @@ struct StoryView: View {
     let language: NewsLanguage
     @State private var isOpen = false
     @State private var isShowingOriginal = false
+    /// The age when the brief was made, so that it stays true while the window is open.
+    private static let age = RelativeDateTimeFormatter()
 
     private var translation: TranslatedText? { language == .english && line.isNorwegian == true ? line.english : nil }
 
@@ -234,7 +236,7 @@ struct StoryView: View {
 
     private func caption(_ isTranslated: Bool) -> String {
         var parts = [([line.source] + (line.alsoIn ?? [])).map { $0.replacing(#/ \(.*\)$/#, with: "") }.formatted(.list(type: .and))]
-        if let published = line.date, published < date { parts.append(published.formatted(.relative(presentation: .named))) }
+        if let published = line.date, published < date { parts.append(Self.age.localizedString(for: published, relativeTo: date)) }
         if isTranslated {
             parts.append(line.topic == .officialWarnings ? String(localized: "Machine translation, can be wrong") : String(localized: "Translated"))
         }
