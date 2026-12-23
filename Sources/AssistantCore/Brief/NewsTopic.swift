@@ -9,34 +9,28 @@ public enum NewsTopic: String, Codable, Sendable, CaseIterable {
 
     /// In the order they are tried: the narrow topics come before the broad ones.
     private static let rules: [(NewsTopic, String)] = [
-        (.taxAndBenefits, #"\bskatt(?!e?jakt)|restskatt|barnetrygd|barnetillegg|kontantstøtte|dagpenge|foreldrepenge|\btrygd|\bpensjon(?!at|salder)|\bmoms|\bavgiftsøk|\bnav\b"#),
+        (.taxAndBenefits, #"\bskatte(?!jakt)|(økt|høyere|lavere|kutter?|mindre|mer) skatt\b|restskatt|formuesskatt|barnetrygd|barnetillegg|kontantstøtte|dagpenge|foreldrepenge|\btrygd|\bpensjon(?!at|salder)|\bmoms|\bavgiftsøk|\bnav\b"#),
         (.powerAndEnergy, #"strøm(pris|regning|støtte|brudd|vinter|nett|kunde|avtale)|norgespris|nettleie|uten strøm|kraft(pris|ledning|verk\b)|vannkraft|vindkraft"#),
         (.weatherAndSafety, #"farevars|uværet?\b|ekstremvær|\bstorm(en)?\b|\borkan|\bflom(?! av)|\b(jord|snø|stein|leir|sørpe)?skred(?!der)|\bkuling|(gult|oransje|rødt) nivå|svekket is\b|usikker is\b|svært glatt|\b(jule|påske|helge)været\b|\bvær(varsel|melding)|skogbrann|egenberedskap|røykvarsle"#),
-        (.transport, #"\btog(et|trafikk\w*|reisende\w*|passasjer\w*)?\b|\w+banen (er )?(stengt|åpne\w*)|buss for tog|\bbuss(er|en|ene)?\b|\bbussjåfør|\bferge|\bferje|\bfly(avgang|gning|plass|billett|selskap|trafikk)\w*|\bryanair|\bnorwegian air|\bwiderøe|lufthavn|gardermoen|kolonnekjør|omkjøring|\b[er](v\. ?)?\d{1,3}\b(?=.*(steng|veg|vei|bru|tunnel|velt|åpn|opn|arbeid|trafikk|kjør))|\bbompeng|\bbomsjokk|\bbom(pris|prosjekt)|\bveiarbeid|\bvegarbeid|tunnel\w* (er |blir )?steng|nattestengt"#),
+        (.transport, #"\btog(et|trafikk\w*|reisende\w*|passasjer\w*)?\b|\w+banen (er )?(stengt|åpne\w*)|buss for tog|\bbuss(er|en|ene)?\b|\bbussjåfør|\bferge|\bferje|\bfly(avgang|gning|plass|billett|selskap|trafikk)\w*|\bryanair|\bnorwegian air|\bwiderøe|kolonnekjør|omkjøring|\b[er](v\. ?)?\d{1,3}\b(?=.*(steng|veg|vei|bru|tunnel|velt|åpn|opn|arbeid|trafikk|kjør))|\bbompeng|\bbomsjokk|\bbom(pris|prosjekt)|\bveiarbeid|\bvegarbeid|tunnel\w* (er |blir )?steng|nattestengt"#),
         (.pricesAndInterest, #"styringsrent|boliglån|\brente(n|r|ne|heving|kutt|møte)?\b|prisvekst|prisøk|prisauke|\bmatpris|boligpris|\binflasjon|dyrtid|forbrukerråd|\bdyrere\b"#),
-        (.health, #"\bsmitt|\bvaksin|\binfluensa|\bresisten|antibiotika|\bfastlege|\blegevakt|\blegemid|\bhelsedirektorat|\bfolkehelse|\bkreft|\bepidemi|\bebola|\bmattilsyn"#),
+        (.health, #"(?<!på |til )\bs(y|ju)kehus|\bsmitt|\bvaksin|\binfluensa|\bresisten|antibiotika|\bfastlege|\blegevakt|\blegemid|\bhelsedirektorat|\bfolkehelse|\bkreft|\bepidemi|\bebola|\bmattilsyn"#),
         (.workAndSchool, #"\bstreik|\bbarnehage|\bskole(n|r|ne|elev\w*)?\b|\bskule|\blærer(e|ne)?\b|videregående|\barbeidsledig|\bpermitter|\barbeidstilsyn|\boverenskomst|\blønnsoppgjør|\bfagforbund"#),
         (.lawAndServices, #"\bny(e)? (lov|regel|regler|forskrift)|\blovforslag|\blovendring|\bsvind(el|le)|falske meldinger|\bdatainnbrudd|\bdataangrep|\bpersonopplysning|tilbakekall|\bpolitiet advarer|\bnødnett"#),
     ]
 
-    /// Hospitals are named in many stories about accidents and famous people, so they count in a title only.
-    private static let titleRules: [(NewsTopic, String)] = [(.health, #"\bsykehus|\bsjukehus"#)]
     /// News from abroad stays with its source.
-    private static let abroad = #"\b(kyiv|ukrain|russisk|russland|gaza|israel|iran|kina\b|usa\b|wall street|trump)"#
+    private static let abroad = #"\b(kyiv|ukrain|russisk|russland|gaza|israel|iran|kina\b|usa\b|wall street|trump|svensk|sverige|dansk|danmark|finsk|finland|fransk|frankrike|tysk|britisk|storbritannia|spania|eu\b)"#
 
     /// Enough to tell the topic. The rules look ahead, so a long hostile text would take them seconds.
     private static let maxText = 600
 
-    /// Nil when no rule fits. The words are Norwegian, so other languages are not grouped.
-    public static func of(title: String, text: String) -> NewsTopic? {
+    /// Nil when no rule fits. The words are Norwegian, so other languages are not grouped. Only the title counts: the text
+    /// often mentions a word in passing, and an item under the wrong topic is worse than one without a topic.
+    public static func of(title: String) -> NewsTopic? {
         let title = title.limited(to: maxText).precomposedStringWithCanonicalMapping.lowercased()
-        let text = text.limited(to: maxText).precomposedStringWithCanonicalMapping.lowercased()
-        func first(_ rules: [(NewsTopic, String)], in part: String) -> NewsTopic? {
-            rules.first { part.range(of: $0.1, options: .regularExpression) != nil }?.0
-        }
-        guard (title + " " + text).range(of: abroad, options: .regularExpression) == nil else { return nil }
-        // A title says what the item is about. The text may only mention a word.
-        return first(rules + titleRules, in: title) ?? first(rules, in: text)
+        func has(_ rule: String) -> Bool { title.range(of: rule, options: .regularExpression) != nil }
+        return has(abroad) ? nil : rules.first { has($0.1) }?.0
     }
 }
 
@@ -59,18 +53,32 @@ enum OfficialWarning {
     static let maxAge: TimeInterval = 3 * 24 * 3600
     static let maxShown = 200
 
-    /// Red, then warnings for land with orange first, then those for ships and boats. Otherwise in the publisher's order.
+    /// Red, then warnings for land, then those for ships and boats, each with orange first. Otherwise in the publisher's order.
     static func sorted(_ lines: [NewsLine]) -> [NewsLine] {
         func rank(_ line: NewsLine) -> Int {
             let title = line.title.lowercased()
-            if title.contains(#/\brødt|\braudt/#) { return 0 }
-            if title.contains(#/^kuling|på skip/#) { return 3 }
-            return title.contains("oransje") ? 1 : 2
+            if title.contains(#/\brødt|\braudt|\bred level/#) { return 0 }
+            return (isAtSea(line.title) ? 3 : 1) + (title.contains(#/oransje|orange/#) ? 0 : 1)
         }
         return lines.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 
+    /// From the kind of warning, or from the code of a sea area, such as "A5".
+    static func isAtSea(_ title: String) -> Bool {
+        title.contains(#/(?i)^(kuling|gale|severe gale|storm force|hurricane force)\b|på skip|on ships|, [A-Z]\d{1,2}(,|\.|$)/#)
+    }
+
+    /// The title without its times, and the times before the text, all in the publisher's words.
+    static func withoutTimes(_ title: String, text: String?, now: Date) -> (title: String, text: String?) {
+        let local = localTimes(in: title, now: now)
+        guard let match = title.firstMatch(of: #/,\s*(\d{1,2}\.? \p{L}+ \d\d:\d\d UTC (?:til|to) \d{1,2}\.? \p{L}+ \d\d:\d\d UTC|\d{4}-\d\d-\d\dT\S+ (?:til|to) \d{4}-\d\d-\d\dT\S+?)\.?\s*$/#)
+        else { return (local, text) }
+        let times = localTimes(in: String(match.1), now: now)
+        return (String(title[..<match.range.lowerBound]), [times, text].compactMap(\.self).joined(separator: ". "))
+    }
+
     private static let months = ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"]
+    private static let englishMonths = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
 
     /// MET writes times such as 2026-01-31T11:00:00+00:00 or "31 januar 11:00 UTC", which are not in the user's time zone.
     static func localTimes(in title: String, now: Date) -> String {
@@ -81,7 +89,7 @@ enum OfficialWarning {
             WebText.date(String(match.output)).map(shown) ?? String(match.output)
         }
         .replacing(#/\b(\d{1,2})\.? (\p{L}+) (\d\d):(\d\d) UTC\b/#) { match in
-            guard let month = months.firstIndex(of: match.2.lowercased()) else { return String(match.0) }
+            guard let month = months.firstIndex(of: match.2.lowercased()) ?? englishMonths.firstIndex(of: match.2.lowercased()) else { return String(match.0) }
             // The year is not given. The nearest one is right, also around New Year.
             let year = utc.component(.year, from: now)
             let dates = (year - 1...year + 1).compactMap {

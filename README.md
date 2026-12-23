@@ -20,9 +20,13 @@ The brief is made at the time you set. If the app was closed, or the Mac was off
 
 To get the brief without opening the app yourself, turn on "Open this app at login" in the brief's settings. It is off by default, and macOS lists it in System Settings > General > Login Items, where you can also turn it off. Keep the app in one place for this, for example with `./scripts/build-app.sh ~/Applications`. The model is not used here: each news item shows the publisher's own title, text and link.
 
-News from the last 24 hours is shown. Official warnings always come first: every current one from MET Norway, and those from Varsom that are up to three days old. If any are left out, because they are older or there are more than 200, the brief says how many. The most severe and those for land are kept first. The brief is made once a day, so a later warning is not in it: check met.no and varsom.no before a trip. They cover the whole country, not only where you are, and those for ships and boats are listed last. Other Norwegian news is grouped by topic with simple word rules, a story that two sources report under nearly the same title is usually shown once, and the rest is listed by source. News in other languages is not grouped.
+The first screen is meant to be read in half a minute: today's events and reminders, at most three official warnings for land, and a few news stories from the last 24 hours. Those are the ones that several sources report, the topics with the most stories, and the latest. Everything else is one click away, by topic and by source. A click on a story shows its whole text and its link.
 
-The app does not pick what matters to you. We tried, with word rules and with the on-device model. On 195 real items that neither had been tuned on, 25 were labelled by hand as affecting daily life. The word rules found 10 of them and were right in 10 of 23 picks. The model found 17 and was right in 17 of 36. That is not good enough to hide or promote news. Grouping by topic is easier: on 200 other unseen items, the rules put 35 in a topic, and 28 of those were in the right one.
+**Official warnings** come from MET Norway (every current one) and Varsom (up to three days old). They cover the whole country, not only where you are. Those for ships and boats are on the page with all warnings. If any are left out, because they are older or there are more than 200, the brief says how many. The brief is made once a day, so a later warning is not in it: check met.no and varsom.no before a trip.
+
+**Norwegian news in English** is an option in the settings, off by default. macOS translates on your Mac with Apple's Translation framework, and asks you first if it has to download the languages. Translations can be wrong. We read 70 real items against the Norwegian: 56 were right in English. In Turkish 43 were, so Turkish is not offered. Typical mistakes are wordplay, compound words and headlines without context. A translation whose numbers don't match the original is not shown. Translated stories are marked, and a click shows the original. For its warnings MET Norway's own English text is used. A translated warning from Varsom always comes with the original when you open it.
+
+**Topics** are chosen by simple word rules on Norwegian headlines. On 250 headlines that the rules had not been tuned on, they put 25 in a topic, and 21 of those were right. The app does not pick what matters to you. We tried, with word rules and with the on-device model, and neither was good enough to hide or promote news: on 195 real items the word rules were right in 10 of 23 picks, and the model in 17 of 36.
 
 ## Requirements
 
@@ -33,7 +37,7 @@ Tested only on an M4 Mac with macOS 27.3, including the app's windows and permis
 
 - M1, and macOS 26, where the model's context window is 4,096 tokens instead of 8,192
 - VoiceOver, larger system text, and opening the ready-made prompts from the menu next to the message field
-- Morning Brief: the notification appearing on screen, opening the brief by clicking it, waking from real sleep, and opening at a real login
+- Morning Brief: the notification appearing on screen, opening the brief by clicking it, waking from real sleep, opening at a real login, and the download of the translation languages
 
 ## Build
 
@@ -63,6 +67,7 @@ The app itself uses the network only for Morning Brief, and not while that is of
 
 - It connects to the feeds you chose. When a feed item has no text, or only a cut-off one, it also reads the summary of that article's page, for at most 10 pages per brief.
 - Those websites see your IP address, the app's name and version, and the macOS network library's version. No cookies or identifiers are sent, and never your events, reminders or conversations.
+- Translation happens on this Mac. Only macOS itself connects, to Apple, if you let it download the languages.
 - The latest brief, with its events and reminders, is stored unencrypted in the same folder, together with your sources.
 
 ## Safety
@@ -106,7 +111,7 @@ Known weaknesses:
 | Path | What it holds |
 |---|---|
 | `Sources/AssistantCore` | Chat engine, tools, confirmation, file search, history |
-| `Sources/AssistantCore/Brief` | Morning Brief: sources, feed reader, network rules, schedule |
+| `Sources/AssistantCore/Brief` | Morning Brief: sources, feed reader, network rules, schedule, translation, first screen |
 | `Sources/App` | SwiftUI interface |
 | `Sources/Probe` | Command-line test of the real model |
 | `Sources/FakeMac` | Fake Mac actions for the probe and the unit tests |

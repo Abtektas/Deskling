@@ -64,6 +64,11 @@ enum WebText {
             text = text.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression)
         }
         text = unescaped(text)
+        return cleaned(text)
+    }
+
+    /// Without hidden and text-direction characters, extra spaces and empty lines.
+    static func cleaned(_ text: String) -> String {
         let hidden: Set<Unicode.GeneralCategory> = [.control, .format, .lineSeparator, .paragraphSeparator, .privateUse]
         let lines = text.split(whereSeparator: \.isNewline).map { line in
             String(String.UnicodeScalarView(line.unicodeScalars.map { $0 == "\t" ? " " : $0 }

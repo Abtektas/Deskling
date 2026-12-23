@@ -11,6 +11,10 @@ public struct NewsLine: Codable, Sendable, Equatable {
     public var topic: NewsTopic?
     /// Other sources with the same story.
     public var alsoIn: [String]?
+    public var date: Date?
+    /// True when a translation into English makes sense.
+    public var isNorwegian: Bool?
+    public var english: TranslatedText?
 }
 
 public struct Brief: Codable, Sendable, Equatable {
@@ -38,8 +42,6 @@ public struct Brief: Codable, Sendable, Equatable {
     public var news: [NewsLine] = []
     /// What could not be read, for the user.
     public var problems: [String] = []
-    /// Sources that were read and had nothing recent. Optional so that an older saved brief can still be read.
-    public var quiet: [String]?
     /// How many official warnings were read but are not in the brief.
     public var warningsLeftOut: Int?
 }
@@ -66,10 +68,11 @@ public struct BriefMaker: Sendable {
     let load: Load
     let day: any BriefDay
     let itemsPerSource: Int
+    let language: NewsLanguage
 
     public init(sources: [BriefSource], load: @escaping Load = WebLoader().load, day: any BriefDay = SystemBriefDay(),
-                itemsPerSource: Int = Self.itemsPerSource) {
-        (self.sources, self.load, self.day, self.itemsPerSource) = (sources, load, day, itemsPerSource)
+                itemsPerSource: Int = Self.itemsPerSource, language: NewsLanguage = .original) {
+        (self.sources, self.load, self.day, self.itemsPerSource, self.language) = (sources, load, day, itemsPerSource, language)
     }
 
     /// A part that fails is reported in the brief, and the rest is still made. With `mustConnect` it throws
@@ -85,7 +88,7 @@ public struct BriefMaker: Sendable {
         let results = await inParallel(sources) { source -> Result<[FeedItem], any Error> in
             do {
                 let limit = BriefSource.warnings.contains(source) ? Self.warningsRead : itemsPerSource
-                return .success(try FeedParser.feed(in: try await load(source.url, .feed), limit: limit).items)
+                return .success(try FeedParser.feed(in: try await load(isEnglish(source) ? BriefSource.metWarningsInEnglish : source.url, .feed), limit: limit).items)
             } catch { return .failure(error) }
         }
         try Task.checkCancellation()
@@ -108,7 +111,6 @@ public struct BriefMaker: Sendable {
             let recent = isWarning ? items.filter { source == .metWarnings || $0.date.map { now.timeIntervalSince($0) < OfficialWarning.maxAge } ?? true }
                 : recent(items, at: now)
             if isWarning { leftOut += items.count - recent.count }
-            if recent.isEmpty && (isWarning || !items.isEmpty) { brief.quiet = (brief.quiet ?? []) + [source.name] }
             for item in recent {
                 let words = SameStory.words(item.title)
                 // Warnings for two places can have nearly the same title, so they are never merged.
@@ -126,8 +128,12 @@ public struct BriefMaker: Sendable {
                     needPage.append((brief.news.count, link, source.url))
                 }
                 if !isWarning { stories.append((words, brief.news.count)) }
-                brief.news.append(NewsLine(title: isWarning ? OfficialWarning.localTimes(in: item.title, now: now) : item.title, text: text, source: source.name, link: item.link,
-                                           topic: isWarning ? .officialWarnings : NewsTopic.of(title: item.title, text: item.text)))
+                var line = NewsLine(title: item.title, text: text, source: source.name, link: item.link)
+                if isWarning { (line.title, line.text) = OfficialWarning.withoutTimes(item.title, text: text, now: now) }
+                line.topic = isWarning ? .officialWarnings : NewsTopic.of(title: item.title)
+                line.date = item.date
+                line.isNorwegian = BriefSource.inNorwegian.contains(source) && !isEnglish(source)
+                brief.news.append(line)
             }
         }
         // Few pages are read, so the items that are shown open come first.
@@ -150,6 +156,9 @@ public struct BriefMaker: Sendable {
             + brief.news.filter { $0.topic != .officialWarnings }
         return brief
     }
+
+    /// MET Norway writes its warnings in English too, which is better than a translation.
+    private func isEnglish(_ source: BriefSource) -> Bool { language == .english && source == .metWarnings }
 
     private func recent(_ items: [FeedItem], at now: Date) -> [FeedItem] {
         var undated = 0

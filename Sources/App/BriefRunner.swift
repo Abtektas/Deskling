@@ -15,6 +15,7 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
 
     @ObservationIgnored var openWindow: () -> Void = {}
     @ObservationIgnored private let store = BriefStore()
+    @ObservationIgnored private var translation: Task<Void, Never>?
     let timer = BriefTimer()
     /// The brief being made, or the check of a new source. Both use the network, so turning the brief off stops them.
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -36,6 +37,7 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
             center.addObserver(self, selector: #selector(recheck), name: name, object: nil)
         }
         timer.start(self)
+        translateTheRest()
     }
 
     @objc private func recheck() { timer.recheck() }
@@ -69,6 +71,29 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
         guard schedule.isOn else { return }
         // The day's own brief is still waiting for a connection. Another one would be the second of that day.
         if schedule.isDue(at: .now) { timer.recheck() } else { start { _ = await $0.run(notifying: false, mustConnect: false) } }
+    }
+
+    var language: NewsLanguage { contents.language ?? .original }
+
+    func setLanguage(_ language: NewsLanguage) {
+        contents.language = language
+        save()
+        translateTheRest()
+    }
+
+    /// The user sees each part as soon as it is ready. Also continues after the app was closed in between.
+    private func translateTheRest() {
+        translation?.cancel()
+        guard language == .english, let brief = contents.latest else { return }
+        translation = Task {
+            // What stays Norwegian is still marked as not translated, so a failure here needs no message of its own.
+            for part in NewsTranslator.parts(of: brief, lines: BriefOverview(brief).shown + brief.news.indices) {
+                guard let texts = try? await NewsTranslator().translate(part.map { brief.news[$0] }),
+                      !Task.isCancelled, contents.latest?.date == brief.date else { return }
+                for (line, text) in zip(part, texts) { contents.latest?.news[line].english = text }
+                save()
+            }
+        }
     }
 
     func setChosen(_ source: BriefSource, _ isChosen: Bool) {
@@ -121,13 +146,21 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
 
     /// False when there was no connection. Being stopped by the user is not a reason to try again.
     private func run(notifying: Bool, mustConnect: Bool) async -> Bool {
-        let brief: Brief
-        do { brief = try await BriefMaker(sources: contents.chosenSources).make(mustConnect: mustConnect) } catch {
+        var brief: Brief
+        do { brief = try await BriefMaker(sources: contents.chosenSources, language: language).make(mustConnect: mustConnect) } catch {
             return error as? FeedError != .noConnection
+        }
+        if language == .english {
+            // Only the first screen, so that the brief does not have to wait for everything.
+            for part in NewsTranslator.parts(of: brief, lines: BriefOverview(brief).shown) {
+                guard let texts = try? await NewsTranslator().translate(part.map { brief.news[$0] }) else { break }
+                for (line, text) in zip(part, texts) { brief.news[line].english = text }
+            }
         }
         guard !Task.isCancelled else { return true }
         contents.latest = brief
         save()
+        translateTheRest()
         if notifying { await notify() }
         return true
     }

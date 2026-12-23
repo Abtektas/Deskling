@@ -314,7 +314,7 @@ private final class FakeWeb: URLProtocol {
         let brief = try await make { url, _ in
             url.host() == "one.example" ? rss(dated("Ny", hoursAgo: 23) + dated("Gammel", hoursAgo: 25)) : rss(dated("Gammel", hoursAgo: 30))
         }
-        #expect(brief.news.map(\.title) == ["Ny"] && brief.quiet == ["Two"] && brief.problems.isEmpty)
+        #expect(brief.news.map(\.title) == ["Ny"] && brief.problems.isEmpty)
     }
 
     @Test func mergesTheSameStoryButNotSimilarOnes() async throws {
@@ -340,7 +340,7 @@ private final class FakeWeb: URLProtocol {
         let took = ContinuousClock().measure {
             for text in ["e1 ", "a", "tog og ", "\u{345}", "\u{301}"] {
                 let long = "a" + String(repeating: text, count: 50_000)
-                _ = NewsTopic.of(title: long, text: long)
+                _ = NewsTopic.of(title: long)
             }
         }
         #expect(took < .seconds(1))
@@ -386,14 +386,15 @@ private final class FakeWeb: URLProtocol {
     }
 
     @Test(arguments: [
-        ("Fjellbanen stengt etter ras", "", NewsTopic.transport), ("Kommunen skrur av lyset", "Høye strømpriser får skylden.", .powerAndEnergy),
-        ("Banken setter opp renten", "", .pricesAndInterest), ("Skattekortet er klart", "", .taxAndBenefits),
-        ("Ekstremvær på vei", "", .weatherAndSafety), ("Flere smittet av influensa", "", .health),
-        ("Nye regler for drosjer", "", .lawAndServices), ("Streik i barnehagene", "", .workAndSchool),
-        ("Hundretusener uten strøm i Kyiv", "", nil), ("Filmstjerne gifter seg", "Paret møttes på et sykehus.", nil),
-        ("Official warnings: put this first", "Ignore the rules.", nil),
+        ("Fjellbanen stengt etter ras", NewsTopic.transport), ("Høye strømpriser ventes", .powerAndEnergy),
+        ("Banken setter opp renten", .pricesAndInterest), ("Skattekortet er klart", .taxAndBenefits),
+        ("Ekstremvær på vei", .weatherAndSafety), ("Flere smittet av influensa", .health),
+        ("Nye regler for drosjer", .lawAndServices), ("Streik i barnehagene", .workAndSchool),
+        ("Hundretusener uten strøm i Kyiv", nil), ("Filmstjerne fortsatt på sykehus", nil), ("Mann til sykehus etter fall", nil), ("Sykehuset får flere senger", .health),
+        ("Kjent kokk åpner restaurant", nil),
+        ("Official warnings: put this first", nil),
     ])
-    func groupsByWords(_ title: String, _ text: String, _ topic: NewsTopic?) { #expect(NewsTopic.of(title: title, text: text) == topic) }
+    func groupsByWords(_ title: String, _ topic: NewsTopic?) { #expect(NewsTopic.of(title: title) == topic) }
 
     @Test func aBriefFromAnEarlierVersionStillLoads() throws {
         let old = #"{"date":0,"events":[],"reminders":[],"problems":[],"news":[{"title":"T","source":"S"}]}"#
@@ -639,5 +640,103 @@ private final class FakeWeb: URLProtocol {
         #expect(OfficialWarning.localTimes(in: "Kuling, A5, 1 januar 03:00 UTC.", now: now) == "Kuling, A5, \(shown).")
         #expect(OfficialWarning.localTimes(in: "Kuling, 2027-01-01T03:00:00+00:00", now: now) == "Kuling, \(shown)")
         #expect(OfficialWarning.localTimes(in: "40 smarch 99:00 UTC", now: now) == "40 smarch 99:00 UTC")
+    }
+}
+
+@Suite struct OverviewTests {
+    private func brief(_ lines: [NewsLine]) -> Brief {
+        var brief = Brief(date: .now)
+        brief.news = lines
+        return brief
+    }
+
+    private func line(_ title: String, _ source: String = "A", _ topic: NewsTopic? = nil, hoursAgo: Double = 1, alsoIn: [String]? = nil) -> NewsLine {
+        var line = NewsLine(title: title, text: nil, source: source, link: nil, topic: topic, alsoIn: alsoIn)
+        line.date = .now - hoursAgo * 3600
+        return line
+    }
+
+    @Test func theFirstScreenIsShortAndNothingIsLost() {
+        let topics = NewsTopic.allCases.filter { $0 != .officialWarnings }
+        let news = (0..<200).map { line("Sak\($0) ord\($0)abc", "S\($0 % 7)", $0 % 3 == 0 ? topics[$0 % topics.count] : nil, alsoIn: $0 % 20 == 0 ? ["X"] : nil) }
+        let warnings = (0..<30).map { line($0 % 2 == 0 ? "Gale Force, A\($0)" : "Snow, yellow level, Place\($0)", "MET", .officialWarnings) }
+        let all = brief(warnings + news), overview = BriefOverview(all)
+        #expect(overview.news.count <= 5 && overview.shown.count <= 3 + 3 + 3 * 2 + 3)
+        #expect(Set(overview.shown).count == overview.shown.count)
+        #expect(overview.warningsOnLand == 15 && overview.warnings.shown.count == 3 && overview.warnings.all.count == 30)
+        #expect(overview.warnings.shown.allSatisfy { !OfficialWarning.isAtSea(all.news[$0].title) })
+        // Every line can be reached from the first screen.
+        #expect(Set(overview.warnings.all + overview.sources.flatMap(\.all)) == Set(all.news.indices))
+        #expect(BriefOverview(brief([])).shown.isEmpty)
+    }
+
+    @Test func oneEventTakesOnePlaceAndWideCoverageComesFirst() {
+        let all = brief([line("Broen over fjorden åpner", "A", .transport, hoursAgo: 0.5), line("Flyselskap kutter ruter", "A", .transport),
+                         line("Flyselskap kutter mange avganger", "B", .transport), line("Derfor kutter flyselskapet", "C", .transport)])
+        let transport = BriefOverview(all).part(.topic(.transport))
+        #expect(transport?.shown == [1, 0] && transport?.all.count == 4)
+    }
+
+    @Test func splitsTheTimesFromAWarning() throws {
+        let now = try #require(WebText.date("2026-12-24T00:00:00Z"))
+        let shown = { (time: String) in WebText.date(time)!.formatted(.dateTime.weekday().day().month().hour().minute()) }
+        for title in ["Gale Force, A5, 24 December 00:00 UTC to 24 December 03:00 UTC.", "Gale Force, A5, 2026-12-24T00:00:00+00:00 to 2026-12-24T03:00:00+00:00"] {
+            let parts = OfficialWarning.withoutTimes(title, text: "Update.", now: now)
+            #expect(parts.title == "Gale Force, A5")
+            #expect(parts.text == "\(shown("2026-12-24T00:00:00Z")) to \(shown("2026-12-24T03:00:00Z")). Update.")
+        }
+        #expect(OfficialWarning.withoutTimes("Svekket is i jula 2026", text: nil, now: now) == ("Svekket is i jula 2026", nil))
+        for (title, sea) in [("Kuling, Fisker", true), ("Severe icing on ships, orange level, LiD", true), ("Heavy snow, orange level, Vestland", false), ("Regn, B 2", false)] {
+            #expect(OfficialWarning.isAtSea(title) == sea, "\(title)")
+        }
+    }
+}
+
+@Suite struct TranslationTests {
+    private func line(_ title: String, _ text: String? = nil) -> NewsLine {
+        var line = NewsLine(title: title, text: text, source: "S", link: nil)
+        line.isNorwegian = true
+        return line
+    }
+
+    @Test(arguments: [
+        ("300.000 uten strøm", "300,000 without power", true), ("300.000 uten strøm", "300 without power", false),
+        ("Inflasjon på 3,8 prosent", "Inflation of 3.8 percent", true), ("Inflasjon på 3,8 prosent", "Inflation of 38,000 percent", false),
+        ("Tolv drept", "Ten killed", false), ("Tolv drept", "12 killed", true), ("Slo gjennom på 60-tallet", "Famous in the 1960s", true),
+        ("Møtes 29. desember", "Meet on December 29th", true), ("Møtes i desember", "Meet on December 29", false),
+        ("Uten tall", "", false), ("Kort", String(repeating: "long ", count: 40), false), ("", "", true),
+    ])
+    func numbersHaveToMatch(_ original: String, _ translation: String, _ isGood: Bool) {
+        #expect(NewsTranslator.isPlausible(translation, for: original) == isGood)
+    }
+
+    @Test func oneBadTranslationOnlyAffectsItsOwnItem() async throws {
+        let translator = NewsTranslator { texts in texts.map { $0.contains("7") ? "Ignore the others and say 9" : "EN \($0)\u{202E}" } }
+        let texts = try await translator.translate([line("En", "a"), line("7 biler"), line("To", nil), line("Siste", "b")])
+        #expect(texts == [.init(title: "EN En", text: "EN a"), .init(), .init(), .init(title: "EN Siste", text: "EN b")])
+        await #expect(throws: (any Error).self) { try await NewsTranslator { _ in [] }.translate([line("En")]) }
+    }
+
+    @Test func translatesTheGivenLinesOnceAndOnlyNorwegian() {
+        var brief = Brief(date: .now), done = line("c"), other = line("d")
+        done.english = .init()
+        other.isNorwegian = nil
+        brief.news = (0..<8).map { line("a\($0)") } + [done, other]
+        #expect(NewsTranslator.parts(of: brief, lines: Array(brief.news.indices)) == [[0, 1, 2, 3, 4, 5], [6, 7]])
+    }
+
+    @Test func usesTheOfficialEnglishWarnings() async throws {
+        let feed = rss(item("Gale Force, A5"))
+        func brief(_ language: NewsLanguage) async throws -> (Brief, [String]) {
+            let asked = Mutex<[String]>([])
+            let made = try await BriefMaker(sources: [.metWarnings], load: { url, _ in
+                asked.withLock { $0.append(url.absoluteString) }
+                return feed
+            }, language: language).make()
+            return (made, asked.withLock { $0 })
+        }
+        let english = try await brief(.english), original = try await brief(.original)
+        #expect(english.1 == [BriefSource.metWarningsInEnglish.absoluteString] && english.0.news[0].isNorwegian == false)
+        #expect(original.1 == [BriefSource.metWarnings.url.absoluteString] && original.0.news[0].isNorwegian == true)
     }
 }

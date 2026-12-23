@@ -1,0 +1,97 @@
+import Foundation
+import Translation
+
+public enum NewsLanguage: String, Codable, Sendable, CaseIterable {
+    case original
+    /// Turkish was measured too. Read against the Norwegian, 56 of 70 real items were right in English, and 43 in Turkish.
+    case english
+}
+
+/// A machine translation of one item, or the note that none could be trusted.
+public struct TranslatedText: Codable, Sendable, Equatable {
+    /// Nil when the translation failed the check, so the original is shown.
+    public var title: String?
+    public var text: String?
+}
+
+/// Translates Norwegian news on this Mac. Each text is a request of its own, so a text can only spoil its own translation.
+public struct NewsTranslator: Sendable {
+    public typealias Translate = @Sendable ([String]) async throws -> [String]
+    static let batch = 6
+    private static let norwegian = Locale.Language(identifier: "nb"), english = Locale.Language(identifier: "en")
+
+    let translate: Translate
+    public init(translate: @escaping Translate = Self.onThisMac) { self.translate = translate }
+
+    /// Never downloads anything. Without the language on this Mac it throws, and the originals stay.
+    public static let onThisMac: Translate = { texts in
+        // The default, faster method doesn't know Norwegian.
+        let session = if #available(macOS 26.4, *) {
+            TranslationSession(installedSource: norwegian, target: english, preferredStrategy: .highFidelity)
+        } else { TranslationSession(installedSource: norwegian, target: english) }
+        let requests = texts.enumerated().map { TranslationSession.Request(sourceText: $1, clientIdentifier: String($0)) }
+        var found = [String](repeating: "", count: texts.count)
+        for answer in try await session.translations(from: requests) {
+            if let index = answer.clientIdentifier.flatMap(Int.init), found.indices.contains(index) { found[index] = answer.targetText }
+        }
+        return found
+    }
+
+    public static func status() async -> LanguageAvailability.Status {
+        let availability = if #available(macOS 26.4, *) { LanguageAvailability(preferredStrategy: .highFidelity) } else { LanguageAvailability() }
+        return await availability.status(from: norwegian, to: english)
+    }
+
+    /// For the view that lets macOS ask the user for the download.
+    public static var download: TranslationSession.Configuration {
+        if #available(macOS 26.4, *) { .init(source: norwegian, target: english, preferredStrategy: .highFidelity) }
+        else { .init(source: norwegian, target: english) }
+    }
+
+    /// The lines that still need a translation, in parts that take a few seconds each.
+    public static func parts(of brief: Brief, lines: [Int]) -> [[Int]] {
+        let open = lines.filter { brief.news[$0].isNorwegian == true && brief.news[$0].english == nil }
+        return stride(from: 0, to: open.count, by: batch).map { Array(open[$0..<min($0 + batch, open.count)]) }
+    }
+
+    public func translate(_ lines: [NewsLine]) async throws -> [TranslatedText] {
+        let texts = lines.flatMap { [$0.title, $0.text ?? ""] }
+        let sent = texts.filter { !$0.isEmpty }
+        let answers = try await translate(sent)
+        try Task.checkCancellation()
+        guard answers.count == sent.count else { throw CancellationError() }
+        var rest = answers[...]
+        let results = texts.map { $0.isEmpty ? "" : WebText.cleaned(rest.removeFirst()) }
+        return lines.indices.map { line in
+            let own = line * 2...line * 2 + 1
+            guard own.allSatisfy({ Self.isPlausible(results[$0], for: texts[$0]) }) else { return TranslatedText() }
+            return TranslatedText(title: results[own.lowerBound], text: results[own.upperBound].isEmpty ? nil : results[own.upperBound])
+        }
+    }
+
+    private static let numberWords: [(norwegian: String, english: String)] = [
+        ("to", "two|twice|both|2"), ("tre", "three|3"), ("fire", "four|4"), ("fem", "five|5"), ("seks", "six|6"), ("sju|syv", "seven|7"),
+        ("åtte", "eight|8"), ("ni", "nine|9"), ("ti", "ten|10"), ("elleve", "eleven|11"), ("tolv", "twelve|12"),
+    ]
+
+    /// Compares the numbers, which matter most and can be checked. It can't notice other mistakes.
+    static func isPlausible(_ translation: String, for original: String) -> Bool {
+        if original.isEmpty { return true }
+        guard !translation.isEmpty, translation.unicodeScalars.count < 3 * original.unicodeScalars.count + 40 else { return false }
+        // 300.000 and 3,8 in Norwegian are 300,000 and 3.8 in English.
+        func numbers(_ text: String) -> [String] {
+            text.matches(of: #/\d+(?:[.,\u{A0}\u{202F} ]\d{3})*(?:[.,:]\d+)?/#).map { String($0.output.filter(\.isNumber)) }
+        }
+        let from = numbers(original), to = numbers(translation)
+        // "60-tallet" becomes "1960s".
+        guard from.allSatisfy({ number in to.contains { $0 == number || ($0.count == 4 && number.count == 2 && $0.hasSuffix(number)) } }) else { return false }
+        func has(_ words: String, _ text: String) -> Bool {
+            text.range(of: "\\b(\(words))\\b", options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        return numberWords.allSatisfy { !has($0.norwegian, original) || has($0.english, translation) }
+            && to.allSatisfy { number in
+                from.contains { $0 == number || (number.count == 4 && $0.count == 2 && number.hasSuffix($0)) }
+                    || (number.count <= 2 && original.contains(#/\p{L}/#) && numberWords.contains { $0.english.hasSuffix("|" + number) && has($0.norwegian, original) })
+            }
+    }
+}

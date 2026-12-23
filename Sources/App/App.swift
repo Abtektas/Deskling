@@ -29,7 +29,7 @@ struct AssistantApp: App {
         Window("Morning Brief", id: "brief") {
             BriefView(runner: brief)
         }
-        .defaultSize(width: 560, height: 640)
+        .defaultSize(width: 720, height: 900)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
     }

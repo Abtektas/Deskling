@@ -9,6 +9,8 @@ public struct BriefStore: Sendable {
         public var chosen: Set<URL> = []
         /// Feeds that the user added, chosen or not.
         public var added: [BriefSource] = []
+        /// Optional, as everything added after the first version, so that older files can still be read.
+        public var language: NewsLanguage?
         public init() {}
 
         public var chosenSources: [BriefSource] {

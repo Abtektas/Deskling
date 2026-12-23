@@ -28,6 +28,7 @@ public struct BriefSource: Codable, Sendable, Equatable, Identifiable {
     ]
     /// Holds only warnings that are in force or coming, so none of them is too old to show.
     static let metWarnings = BriefSource("MET Norway (weather warnings)", "https://api.met.no/weatherapi/metalerts/2.0/current.rss")
+    static let metWarningsInEnglish = URL(string: "https://api.met.no/weatherapi/metalerts/2.0/current.rss?lang=en")!
     /// Official warnings that are in force or new. Shown first, whatever they say.
     public static let warnings = [
         metWarnings,
@@ -41,6 +42,7 @@ public struct BriefSource: Codable, Sendable, Equatable, Identifiable {
         BriefSource("Skatteetaten (tax)", "https://www.skatteetaten.no/rss/presse/pressemeldinger/"),
         BriefSource("Statens vegvesen (roads)", "https://www.vegvesen.no/om-oss/presse/aktuelt/rss/"),
     ]
+    public static let inNorwegian = norwegian + warnings + publicServices
     public static let known = international + norwegian + warnings + publicServices
 
     /// Checks an address that the user typed, by reading the feed once.
