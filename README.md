@@ -58,7 +58,7 @@ Results of the included probe, which ran 3 times per prompt with short English p
 | Choosing the right Mac tool | 30/30 |
 | Finding files of the right type | 18/18 |
 | Acting on a file from an earlier reply | 12/12 |
-| Questions that need no tool | 15/15 |
+| Questions that need no tool | 14/15 |
 | Summarizing, rewriting, extracting data, short facts | 15/15 each |
 | Finding a fact in long input, and reporting input that is too long | 15/15 |
 | Remembering earlier messages | 14/15 |
