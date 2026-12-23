@@ -1,0 +1,215 @@
+@testable import AssistantCore
+import FakeMac
+import Foundation
+import FoundationModels
+import Testing
+
+private actor Recorder {
+    var runs: [ToolRun] = []
+    var requests: [ConfirmationRequest] = []
+    func add(_ run: ToolRun) { runs.append(run) }
+    func add(_ request: ConfirmationRequest) { requests.append(request) }
+}
+
+private func makeExecutor(accepting: Bool) -> (ToolExecutor, FakeMacActions, Recorder) {
+    let mac = FakeMacActions(), recorder = Recorder()
+    let executor = ToolExecutor(actions: mac, confirm: { await recorder.add($0); return accepting },
+                                record: { await recorder.add($0) })
+    return (executor, mac, recorder)
+}
+
+private func turn(_ prompt: String, _ reply: String) -> Turn {
+    var turn = Turn(prompt: prompt)
+    turn.reply = reply
+    return turn
+}
+
+private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
+
+@Suite struct ConfirmationGateTests {
+    @Test func decliningRunsNothing() async throws {
+        let (executor, mac, recorder) = makeExecutor(accepting: false)
+        #expect(try await executor.openFile(budgetPath, inFinder: false, arguments: "{}").contains("declined"))
+        #expect(try await executor.createReminder(title: "Call", due: nil, arguments: "{}").contains("declined"))
+        #expect(await mac.log.isEmpty)
+        #expect(await mac.reminders.isEmpty)
+        #expect(await recorder.runs.map(\.status) == [.declined, .declined])
+    }
+
+    @Test func acceptingRunsOnceWithWhatWasShown() async throws {
+        let (executor, mac, recorder) = makeExecutor(accepting: true)
+        _ = try await executor.openFile(budgetPath, inFinder: false, arguments: "{}")
+        _ = try await executor.createReminder(title: "Call", due: "2027-01-05 15:00", arguments: "{}")
+        #expect(await mac.log == ["openFile \(budgetPath)", "createReminder Call"])
+        let due = try ToolExecutor.parseDue("2027-01-05 15:00")
+        #expect(await recorder.requests == [.openFile(path: budgetPath), .createReminder(title: "Call", due: due)])
+        #expect(await mac.reminders.first?.due == due)
+    }
+
+    @Test func otherToolsDoNotAsk() async throws {
+        let (executor, _, recorder) = makeExecutor(accepting: false)
+        _ = try await executor.openApp(name: "Safari", arguments: "{}")
+        _ = try await executor.findFiles(name: "budget", arguments: "{}")
+        _ = try await executor.openFile(budgetPath, inFinder: true, arguments: "{}")
+        _ = try await executor.systemStatus(arguments: "{}")
+        #expect(await recorder.requests.isEmpty)
+        #expect(await recorder.runs.allSatisfy { $0.status == .succeeded })
+    }
+
+    @Test func unreadableDateNeverReachesTheUser() async throws {
+        let (executor, mac, recorder) = makeExecutor(accepting: true)
+        #expect(try await executor.createReminder(title: "Call", due: "tomorrow", arguments: "{}").contains("due date"))
+        #expect(await recorder.requests.isEmpty)
+        #expect(await mac.reminders.isEmpty)
+    }
+
+    @Test func fileNamesResolveOnlyWhenUnambiguous() async throws {
+        let (executor, _, recorder) = makeExecutor(accepting: true)
+        _ = try await executor.openFile("Budget-2026.xlsx", inFinder: false, arguments: "{}")
+        #expect(await recorder.requests == [.openFile(path: budgetPath)])
+        #expect(try await executor.openFile("e", inFinder: false, arguments: "{}").contains("several files"))
+        #expect(try await executor.openFile("/etc/nothing", inFinder: false, arguments: "{}").contains("Not found"))
+        #expect(await recorder.requests.count == 1)
+    }
+
+    @MainActor @Test func queueAnswersInOrderAndCancellationIsNo() async throws {
+        let queue = ConfirmationQueue()
+        func waitFor(_ request: ConfirmationRequest?) async { while queue.current != request { await Task.yield() } }
+        let first = Task { await queue.ask(.openFile(path: "/a")) }
+        await waitFor(.openFile(path: "/a"))
+        let second = Task { await queue.ask(.openFile(path: "/b")) }
+        await Task.yield()
+        queue.answer(true)
+        #expect(await first.value)
+        await waitFor(.openFile(path: "/b"))
+        second.cancel()
+        #expect(await second.value == false)
+        #expect(queue.current == nil)
+    }
+}
+
+@Suite struct ContextTests {
+    @Test func truncationKeepsTheLimitAndSaysSo() {
+        #expect(ContextBudget.truncated("short", limit: 20) == "short")
+        let long = ContextBudget.truncated(String(repeating: "a", count: 500), limit: 100)
+        #expect(long.count == 100 && long.hasSuffix("[truncated]"))
+    }
+
+    @Test func toolOutputIsTruncated() async throws {
+        let (executor, _, recorder) = makeExecutor(accepting: true)
+        let output = try await executor.openApp(name: String(repeating: "x", count: 5000), arguments: "{}")
+        #expect(output.count == 900)
+        #expect(await recorder.runs.first?.output == output)
+    }
+
+    @Test func keepsTheMostRecentTurnsInOrder() {
+        let turns = (1...10).map { turn("p\($0)", String(repeating: "a", count: 300)) }
+        let kept = ContextBudget.recentTurns(turns, within: 320)
+        #expect(kept.map(\.prompt) == ["p8", "p9", "p10"])
+        #expect(ContextBudget.recentTurns(turns, within: 0).isEmpty)
+    }
+
+    @Test func skipsFailedTurns() {
+        #expect(ContextBudget.recentTurns([turn("a", "b"), turn("failed", "")], within: 100).map(\.prompt) == ["a"])
+    }
+
+    @Test func historyBudgetFitsTheBaselineWindow() {
+        #expect(ContextBudget.historyTokens(contextSize: 4096, prompt: "hi") == 4096 - 700 - 900 - 1)
+        #expect(ContextBudget.historyTokens(contextSize: 4096, prompt: String(repeating: "a", count: 20000)) == 0)
+    }
+
+    @MainActor @Test func transcriptReplaysToolCalls() {
+        var past = turn("find budget", "Here it is.")
+        past.toolRuns = [ToolRun(tool: "findFiles", arguments: #"{"name":"budget"}"#, output: "x", status: .succeeded)]
+        let kinds = Assistant.transcript([past], tools: [], instructions: "i").map { entry in
+            switch entry {
+            case .instructions: "instructions"
+            case .prompt: "prompt"
+            case .toolCalls: "toolCalls"
+            case .toolOutput: "toolOutput"
+            case .response: "response"
+            default: "other"
+            }
+        }
+        #expect(kinds == ["instructions", "prompt", "toolCalls", "toolOutput", "response"])
+    }
+
+    @Test func mapsModelErrors() {
+        let context = LanguageModelSession.GenerationError.Context(debugDescription: "")
+        #expect(ChatFailure(LanguageModelSession.GenerationError.exceededContextWindowSize(context)) == .contextOverflow)
+        #expect(ChatFailure(LanguageModelSession.GenerationError.guardrailViolation(context)) == .guardrail)
+        #expect(ChatFailure(CancellationError()) == .cancelled)
+        if #available(macOS 27.0, *) {
+            #expect(ChatFailure(LanguageModelError.contextSizeExceeded(
+                .init(contextSize: 1, tokenCount: 2, debugDescription: ""))) == .contextOverflow)
+            #expect(ChatFailure(LanguageModelError.refusal(.init(explanation: "", debugDescription: ""))) == .refusal)
+        }
+    }
+}
+
+@Suite struct StoreTests {
+    @Test func savesLoadsAndDeletes() throws {
+        let store = ConversationStore(directory: .temporaryDirectory.appending(path: UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        #expect(store.load().isEmpty)
+        var old = Conversation(), new = Conversation()
+        old.turns = [turn("first line\nsecond", "ğ 日本")]
+        old.turns[0].toolRuns = [ToolRun(tool: "openApp", arguments: "{}", output: "Opened", status: .succeeded)]
+        old.updatedAt = Date(timeIntervalSince1970: 1)
+        new.updatedAt = Date(timeIntervalSince1970: 2)
+        try store.save(old)
+        try store.save(new)
+        #expect(store.load().map(\.id) == [new.id, old.id])
+        #expect(store.load().last?.turns == old.turns)
+        #expect(old.title == "first line")
+        try store.delete(new.id)
+        #expect(store.load().map(\.id) == [old.id])
+    }
+
+    @Test func leavesUnreadableFilesInPlace() throws {
+        let store = ConversationStore(directory: .temporaryDirectory.appending(path: UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        try store.save(Conversation())
+        let broken = store.directory.appending(path: "broken.json")
+        try Data("{".utf8).write(to: broken)
+        #expect(store.load().count == 1)
+        #expect(FileManager.default.fileExists(atPath: broken.path))
+    }
+}
+
+@Suite struct SystemMacTests {
+    @Test func spotlightQueryCannotBeEscaped() {
+        #expect(SystemMacActions.spotlightQuery(for: "tax 2026") == "kMDItemFSName == \"*tax*\"cd && kMDItemFSName == \"*2026*\"cd")
+        #expect(SystemMacActions.spotlightQuery(for: "a\"||*") == "kMDItemFSName == \"*a||*\"cd")
+        #expect(SystemMacActions.spotlightQuery(for: " * ") == nil)
+    }
+
+    @Test func refusesToOpenFilesThatRunCode() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func file(_ name: String, mode: Int = 0o644) throws -> URL {
+            let url = folder.appending(path: name)
+            try Data("x".utf8).write(to: url)
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
+            return url
+        }
+        #expect(SystemMacActions.canRunCode(try file("a.command")))
+        #expect(SystemMacActions.canRunCode(try file("a.py")))
+        #expect(SystemMacActions.canRunCode(try file("noextension", mode: 0o755)))
+        #expect(SystemMacActions.canRunCode(URL(filePath: "/System/Applications/Calendar.app")))
+        #expect(!SystemMacActions.canRunCode(try file("a.txt")))
+        #expect(!SystemMacActions.canRunCode(try file("a.pdf")))
+        #expect(!SystemMacActions.canRunCode(folder))
+    }
+
+    @Test func readsTheRealSystemStatus() async throws {
+        let status = try await SystemMacActions().systemStatus()
+        #expect(status.contains("Disk:") && status.contains("Memory:") && status.contains("macOS"))
+    }
+
+    @Test func knowsTheBuiltInApps() {
+        let names = Set(SystemMacActions.installedApps().map(\.lastPathComponent))
+        #expect(names.isSuperset(of: ["Safari.app", "Calendar.app", "Finder.app"]))
+    }
+}
