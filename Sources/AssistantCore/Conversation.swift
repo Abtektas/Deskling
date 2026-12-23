@@ -50,9 +50,13 @@ public struct Conversation: Codable, Identifiable, Sendable, Equatable {
 
     /// An empty name goes back to the first line of the first prompt.
     public mutating func rename(to name: String) {
-        let name = name.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        let hidden: Set<Unicode.GeneralCategory> = [.control, .format]
+        let line = name.split(whereSeparator: \.isNewline).joined(separator: " ")
+        // Joiners are part of emoji and of some scripts. Limited in scalars, because one character can hold any number of marks.
+        let kept = line.unicodeScalars.filter { !hidden.contains($0.properties.generalCategory) || $0 == "\u{200C}" || $0 == "\u{200D}" }
+        let name = String(String.UnicodeScalarView(kept.prefix(100))).trimmingCharacters(in: .whitespaces)
         customTitle = nil
-        if !name.isEmpty && name != title { customTitle = String(name.prefix(100)) }
+        if !name.isEmpty && name != title { customTitle = name }
     }
 
     /// Looks in the title, the prompts and the replies.

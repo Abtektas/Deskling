@@ -95,11 +95,12 @@ public struct BriefMaker: Sendable {
             for item in recent {
                 let words = SameStory.words(item.title)
                 // Warnings for two places can have nearly the same title, so they are never merged.
-                if !isWarning, let same = stories.first(where: { SameStory.matches($0.words, words) })?.line {
-                    let first = brief.news[same]
-                    if first.source != source.name, first.alsoIn?.contains(source.name) != true {
-                        brief.news[same].alsoIn = (first.alsoIn ?? []) + [source.name]
-                    }
+                // Two items of one source are two stories.
+                if !isWarning, let same = stories.first(where: { story in
+                    let first = brief.news[story.line]
+                    return first.source != source.name && first.alsoIn?.contains(source.name) != true && SameStory.matches(story.words, words)
+                })?.line {
+                    brief.news[same].alsoIn = (brief.news[same].alsoIn ?? []) + [source.name]
                     continue
                 }
                 let text = WebText.shown(item.text, title: item.title)

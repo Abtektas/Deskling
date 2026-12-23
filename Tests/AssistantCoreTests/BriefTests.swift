@@ -327,6 +327,22 @@ private final class FakeWeb: URLProtocol {
         #expect(brief.news[0].source == "One" && brief.news[0].alsoIn == ["Two"] && brief.news[1].alsoIn == nil)
     }
 
+    @Test func mergingNeverHidesAStoryOfTheSameSourceOrBehindALongTitle() async throws {
+        let long = "Fjellbanen stenges hele helgen brannen kommune skole marked sommer vinter havna"
+        let brief = try await make { url, _ in
+            url.host() == "one.example" ? rss(dated(long, hoursAgo: 1))
+                : rss(dated("Fjellbanen stenges hele helgen", hoursAgo: 1) + dated("Fjellbanen stenges hele", hoursAgo: 1))
+        }
+        #expect(brief.news.count == 3 && brief.news.allSatisfy { $0.alsoIn == nil })
+    }
+
+    @Test func hostileTextIsGroupedQuickly() {
+        let took = ContinuousClock().measure {
+            for text in ["e1 ", "a", "tog og "] { _ = NewsTopic.of(title: "x", text: String(repeating: text, count: 8_000 / text.count)) }
+        }
+        #expect(took < .seconds(1))
+    }
+
     @Test func officialWarningsComeFromTheirSourcesOnly() async throws {
         let feed = rss(dated("Kuling, gult nivå, Nord, 2026-12-23T11:00:00+00:00", hoursAgo: 60) + dated("Regn, rødt nivå, Vest", hoursAgo: 2)
             + dated("Kuling, gult nivå, Nord, 2026-12-24T11:00:00+00:00", hoursAgo: 1) + dated("Snø, oransje nivå, Sør", hoursAgo: 80))

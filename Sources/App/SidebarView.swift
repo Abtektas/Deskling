@@ -20,23 +20,18 @@ struct SidebarView: View {
         .searchable(text: $search, placement: .sidebar, prompt: Text("Search conversations"))
         .focused(focus)
         .onDeleteCommand { deleting = model.selection }
-        .confirmationDialog("Delete this conversation?", isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }) {
-            Button("Delete", role: .destructive) {
-                if let deleting { model.delete(deleting) }
-                deleting = nil
-            }
-            Button("Cancel", role: .cancel) { deleting = nil }
-        } message: {
+        .confirmationDialog("Delete this conversation?", isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } },
+                            presenting: deleting) { id in
+            Button("Delete", role: .destructive) { model.delete(id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
             Text("This can't be undone.")
         }
-        .alert("Rename conversation", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
+        .alert("Rename conversation", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }, presenting: renaming) { id in
             TextField("Name", text: $newTitle)
-            Button("Rename") {
-                if let renaming { model.rename(renaming, to: newTitle) }
-                renaming = nil
-            }
-            Button("Cancel", role: .cancel) { renaming = nil }
-        } message: {
+            Button("Rename") { model.rename(id, to: newTitle) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
             Text("Leave the name empty to use the first message.")
         }
     }

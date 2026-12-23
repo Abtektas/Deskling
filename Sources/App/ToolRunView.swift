@@ -59,6 +59,7 @@ struct ToolRunView: View {
     }
 }
 
+/// Copies exactly what is shown, never something that the text on screen does not say.
 struct CopyButton: View {
     let title: LocalizedStringKey
     let text: String

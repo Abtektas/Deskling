@@ -24,10 +24,13 @@ public enum NewsTopic: String, Codable, Sendable, CaseIterable {
     /// News from abroad stays with its source.
     private static let abroad = #"\b(kyiv|ukrain|russisk|russland|gaza|israel|iran|kina\b|usa\b|wall street|trump)"#
 
+    /// Enough to tell the topic. The rules look ahead, so a long hostile text would take them seconds.
+    private static let maxText = 600
+
     /// Nil when no rule fits. The words are Norwegian, so other languages are not grouped.
     public static func of(title: String, text: String) -> NewsTopic? {
         let title = title.precomposedStringWithCanonicalMapping.lowercased()
-        let text = text.precomposedStringWithCanonicalMapping.lowercased()
+        let text = String(text.prefix(maxText)).precomposedStringWithCanonicalMapping.lowercased()
         func first(_ rules: [(NewsTopic, String)], in part: String) -> NewsTopic? {
             rules.first { part.range(of: $0.1, options: .regularExpression) != nil }?.0
         }
@@ -45,9 +48,9 @@ enum SameStory {
     }
 
     /// Every word of one title has to be in the other. Two accidents in two towns share most words, and showing
-    /// a story twice is better than hiding another one.
+    /// a story twice is better than hiding another one. For the same reason a long title cannot absorb short ones.
     static func matches(_ a: Set<String>, _ b: Set<String>) -> Bool {
-        min(a.count, b.count) >= 3 && (a.isSubset(of: b) || b.isSubset(of: a))
+        min(a.count, b.count) >= 3 && max(a.count, b.count) <= 2 * min(a.count, b.count) && (a.isSubset(of: b) || b.isSubset(of: a))
     }
 }
 
