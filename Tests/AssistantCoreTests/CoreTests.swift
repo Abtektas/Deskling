@@ -464,7 +464,7 @@ private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
             .appending(path: "../../Support/en.lproj/Localizable.strings")
         let strings = try #require(NSDictionary(contentsOf: file.standardizedFileURL) as? [String: String])
         for ready in ReadyPrompt.all {
-            for key in [ready.title, ready.prompt, ready.group.title] { #expect(strings[key] == key, "\(key)") }
+            for key in [ready.title, ready.prompt, ready.group.title, ready.group.explanation] { #expect(strings[key] == key, "\(key)") }
         }
     }
 

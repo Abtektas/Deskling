@@ -12,6 +12,14 @@ public struct ReadyPrompt: Identifiable, Sendable, Equatable {
             case .details: String(localized: "Pull out details")
             }
         }
+
+        public var explanation: String {
+            switch self {
+            case .mac: String(localized: "Ready to send, or change the details first.")
+            case .text: String(localized: "Paste your text below the instruction.")
+            case .details: String(localized: "Paste a message or notes below the instruction.")
+            }
+        }
     }
 
     public let id: String

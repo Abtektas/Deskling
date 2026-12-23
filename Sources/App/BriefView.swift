@@ -3,12 +3,83 @@ import SwiftUI
 
 struct BriefView: View {
     let runner: BriefRunner
-    @State private var isChoosing = false
+    @State private var isShowingSettings = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let brief = runner.contents.latest {
+                        Text(brief.date, format: .dateTime.weekday(.wide).day().month(.wide)).font(.title2).bold()
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Updated \(brief.date, format: .relative(presentation: .named))")
+                            .foregroundStyle(.secondary).help(Text(brief.date, format: .dateTime))
+                    }
+                    schedule
+                }
+                Spacer()
+                if runner.isRunning { ProgressView().controlSize(.small) }
+                Button("Settings…") { isShowingSettings = true }
+                Button("Run Now", systemImage: "arrow.clockwise") { runner.runNow() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!runner.schedule.isOn || runner.isRunning)
+                    .help(runner.schedule.isOn ? "Make a new brief now" : "Turn the brief on in Settings first")
+            }
+            .padding()
+            if let problem = runner.problem {
+                Label(problem, systemImage: "exclamationmark.triangle").padding([.horizontal, .bottom])
+            }
+            Divider()
+            if let brief = runner.contents.latest {
+                ScrollView { BriefContent(brief: brief).padding().frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity) }
+            } else if runner.schedule.isOn {
+                ContentUnavailableView {
+                    Label("No brief yet", systemImage: "sun.horizon")
+                } description: {
+                    Text("It will be made at the time you chose. You can also make one now.")
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ContentUnavailableView {
+                    Label("Start your day with a brief", systemImage: "sun.horizon")
+                } description: {
+                    Text("Today's events, reminders that are due, and news from the sources you choose, once a day. It is off, and the app does not use the network until you turn it on.")
+                } actions: {
+                    Button("Set Up…") { isShowingSettings = true }.buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(minWidth: 480, minHeight: 380)
+        .task(id: runner.schedule) { await runner.checkNotifications() }
+        .sheet(isPresented: $isShowingSettings) { BriefSettingsView(runner: runner) }
+    }
+
+    private var schedule: some View {
+        Group {
+            if runner.schedule.isOn {
+                Text("Every day at \(runner.schedule.timeToday, format: .dateTime.hour().minute()), while the app is open")
+            } else {
+                Text("The daily brief is off.")
+            }
+        }
+        .foregroundStyle(.secondary)
+    }
+}
+
+private extension BriefSchedule {
+    var timeToday: Date { Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: .now) ?? .now }
+}
+
+/// Everything that can be changed about the brief, in one place.
+struct BriefSettingsView: View {
+    let runner: BriefRunner
+    @Environment(\.dismiss) private var dismiss
+    @State private var address = ""
+    @State private var failure: String?
 
     private var time: Binding<Date> {
-        Binding {
-            Calendar.current.date(bySettingHour: runner.schedule.hour, minute: runner.schedule.minute, second: 0, of: .now) ?? .now
-        } set: {
+        Binding { runner.schedule.timeToday } set: {
             let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
             runner.set(isOn: runner.schedule.isOn, hour: parts.hour ?? 8, minute: parts.minute ?? 0)
         }
@@ -22,50 +93,23 @@ struct BriefView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Toggle("Make a brief every day at", isOn: isOn)
-                    DatePicker("Time", selection: time, displayedComponents: .hourAndMinute).labelsHidden()
-                    Spacer()
-                    if runner.isRunning { ProgressView().controlSize(.small) }
-                    Button("Sources…") { isChoosing = true }
-                    Button("Run Now") { runner.runNow() }.disabled(!runner.schedule.isOn || runner.isRunning)
-                }
-                Text("When this is on, the app connects to the news sources you chose, and sometimes to their article pages. Your events and reminders stay on this Mac. The app has to be open at that time.")
-                    .font(.callout).foregroundStyle(.secondary)
-                if runner.contents.chosen.isEmpty {
-                    Label("No news sources chosen.", systemImage: "newspaper").font(.callout)
-                }
-                if runner.schedule.isOn && !runner.canNotify {
-                    Label("Notifications are off for this app. You can allow them in System Settings > Notifications.",
-                          systemImage: "bell.slash").font(.callout)
-                }
-                if let problem = runner.problem { Label(problem, systemImage: "exclamationmark.triangle") }
-            }
-            .padding()
-            Divider()
-            if let brief = runner.contents.latest {
-                ScrollView { BriefContent(brief: brief).padding().frame(maxWidth: .infinity, alignment: .leading) }
-            } else {
-                ContentUnavailableView("No brief yet", systemImage: "sun.horizon")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .frame(minWidth: 460, minHeight: 360)
-        .task(id: runner.schedule) { await runner.checkNotifications() }
-        .sheet(isPresented: $isChoosing) { SourcesView(runner: runner) }
-    }
-}
-
-struct SourcesView: View {
-    let runner: BriefRunner
-    @Environment(\.dismiss) private var dismiss
-    @State private var address = ""
-    @State private var failure: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
             Form {
+                Section {
+                    Toggle("Make a brief every day", isOn: isOn)
+                    DatePicker("Time", selection: time, displayedComponents: .hourAndMinute)
+                    if runner.schedule.isOn && !runner.canNotify {
+                        Label("Notifications are off for this app. You can allow them in System Settings > Notifications.",
+                              systemImage: "bell.slash").foregroundStyle(.secondary)
+                    }
+                    if runner.contents.chosen.isEmpty {
+                        Label("No news sources chosen.", systemImage: "newspaper").foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Daily brief")
+                } footer: {
+                    Text("When this is on, the app connects to the news sources you chose, and sometimes to their article pages. Your events and reminders stay on this Mac. The app has to be open at that time.")
+                        .foregroundStyle(.secondary)
+                }
                 Section("Added by you") {
                     ForEach(runner.contents.added) { source in
                         HStack {
@@ -97,7 +141,7 @@ struct SourcesView: View {
             }
             .padding()
         }
-        .frame(width: 460, height: 560)
+        .frame(width: 480, height: 580)
     }
 
     private func row(_ source: BriefSource) -> some View {
@@ -123,11 +167,10 @@ struct BriefContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(brief.date, format: .dateTime.weekday(.wide).day().month(.wide).hour().minute()).font(.title2).bold()
             ForEach(brief.problems, id: \.self) { problem in
                 Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.triangle") }.foregroundStyle(.secondary)
             }
-            header("Today's events")
+            BriefHeader(title: "Today's events", symbol: "calendar")
             if brief.events.isEmpty { Text("Nothing today.").foregroundStyle(.secondary) }
             ForEach(Array(brief.events.enumerated()), id: \.offset) { _, event in
                 HStack(alignment: .firstTextBaseline) {
@@ -137,7 +180,7 @@ struct BriefContent: View {
                     Text(verbatim: event.title.showingHiddenCharacters)
                 }
             }
-            header("Reminders")
+            BriefHeader(title: "Reminders", symbol: "checklist")
             if brief.reminders.isEmpty { Text("Nothing due today.").foregroundStyle(.secondary) }
             ForEach(Array(brief.reminders.enumerated()), id: \.offset) { _, reminder in
                 HStack(alignment: .firstTextBaseline) {
@@ -149,9 +192,16 @@ struct BriefContent: View {
         }
         .textSelection(.enabled)
     }
+}
 
-    private func header(_ title: LocalizedStringKey) -> some View {
-        Text(title).font(.headline).padding(.top, 4).accessibilityAddTraits(.isHeader)
+private struct BriefHeader: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    var color = Color.accentColor
+
+    var body: some View {
+        Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(color) }
+            .font(.title3).fontWeight(.semibold).padding(.top, 12).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -163,21 +213,21 @@ private struct NewsSections: View {
         let warnings = brief.news.filter { $0.topic == .officialWarnings }
         let others = brief.news.filter { $0.topic == nil }
         if !warnings.isEmpty {
-            Text("Official warnings").font(.headline).padding(.top, 4).accessibilityAddTraits(.isHeader)
+            BriefHeader(title: "Official warnings", symbol: "exclamationmark.triangle.fill", color: .orange)
             NewsLines(lines: Array(warnings.prefix(Self.warningsShown)))
             if warnings.count > Self.warningsShown {
-                NewsGroup(title: Text("More warnings"), lines: Array(warnings.dropFirst(Self.warningsShown)), isOpen: false)
+                NewsGroup(title: Text("More warnings"), symbol: "exclamationmark.triangle", lines: Array(warnings.dropFirst(Self.warningsShown)), isOpen: false)
             }
         }
-        Text("News").font(.headline).padding(.top, 4).accessibilityAddTraits(.isHeader)
+        BriefHeader(title: "News", symbol: "newspaper")
         Text("Norwegian news is grouped by the words in it, and an item can be in the wrong group. The app doesn't judge what matters to you.")
             .font(.callout).foregroundStyle(.secondary)
         ForEach(NewsTopic.allCases.filter { $0 != .officialWarnings }, id: \.self) { topic in
             let lines = brief.news.filter { $0.topic == topic }
-            if !lines.isEmpty { NewsGroup(title: Text(topic.title), lines: lines, isOpen: true) }
+            if !lines.isEmpty { NewsGroup(title: Text(topic.title), symbol: topic.symbol, lines: lines, isOpen: true) }
         }
         ForEach(others.map(\.source).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, id: \.self) { source in
-            NewsGroup(title: Text("Other news from \(source)"), lines: others.filter { $0.source == source }, isOpen: false)
+            NewsGroup(title: Text("Other news from \(source)"), symbol: "list.bullet", lines: others.filter { $0.source == source }, isOpen: false)
         }
         if let quiet = brief.quiet, !quiet.isEmpty {
             Text("Nothing new from: \(quiet.formatted())").font(.callout).foregroundStyle(.secondary)
@@ -187,6 +237,7 @@ private struct NewsSections: View {
 
 private struct NewsGroup: View {
     let title: Text
+    let symbol: String
     let lines: [NewsLine]
     @State var isOpen: Bool
 
@@ -195,7 +246,7 @@ private struct NewsGroup: View {
             NewsLines(lines: lines).padding(.top, 6).frame(maxWidth: .infinity, alignment: .leading)
         } label: {
             HStack {
-                title.bold()
+                Label { title.bold() } icon: { Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 20) }
                 Text(lines.count, format: .number).foregroundStyle(.secondary)
             }
         }
@@ -211,8 +262,15 @@ private struct NewsLines: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: line.title).bold()
                     if let text = line.text { Text(verbatim: text) }
-                    Text(verbatim: ([line.source] + (line.alsoIn ?? [])).formatted(.list(type: .and))).font(.caption).foregroundStyle(.secondary)
-                    if let link = line.link { Text(verbatim: link.absoluteString).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    HStack(spacing: 6) {
+                        Text(verbatim: ([line.source] + (line.alsoIn ?? [])).formatted(.list(type: .and)))
+                        if let link = line.link {
+                            Text(verbatim: "·").accessibilityHidden(true)
+                            Text(verbatim: link.host() ?? "").help(Text(verbatim: link.absoluteString))
+                            CopyButton(title: "Copy link", text: link.absoluteString)
+                        }
+                    }
+                    .font(.callout).foregroundStyle(.secondary)
                 }
             }
         }
@@ -231,6 +289,20 @@ private extension NewsTopic {
         case .health: "Health"
         case .lawAndServices: "Law and public services"
         case .workAndSchool: "Work and school"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .officialWarnings: "exclamationmark.triangle.fill"
+        case .weatherAndSafety: "cloud.sun"
+        case .transport: "tram"
+        case .pricesAndInterest: "percent"
+        case .taxAndBenefits: "building.columns"
+        case .powerAndEnergy: "bolt"
+        case .health: "cross.case"
+        case .lawAndServices: "checkmark.shield"
+        case .workAndSchool: "graduationcap"
         }
     }
 }

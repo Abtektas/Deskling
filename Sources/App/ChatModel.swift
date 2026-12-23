@@ -46,6 +46,11 @@ final class ChatModel {
         if conversations.isEmpty { newConversation() }
     }
 
+    func rename(_ id: Conversation.ID, to name: String) {
+        change(id) { $0.rename(to: name) }
+        save(id)
+    }
+
     func send(_ text: String) {
         let prompt = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard respondingIn == nil, !prompt.isEmpty, let conversation = selected else { return }

@@ -36,12 +36,28 @@ public struct Conversation: Codable, Identifiable, Sendable, Equatable {
     public var createdAt = Date()
     public var updatedAt = Date()
     public var turns: [Turn] = []
+    /// The name that the user gave it.
+    public var customTitle: String?
 
     public init() {}
 
-    /// First line of the first prompt, or nil for an empty conversation.
+    /// The user's name for it, else the first line of the first prompt. Nil for an empty conversation.
     public var title: String? {
+        if let customTitle { return customTitle }
         guard let line = turns.first?.prompt.split(whereSeparator: \.isNewline).first else { return nil }
         return line.count > 40 ? line.prefix(40) + "…" : String(line)
+    }
+
+    /// An empty name goes back to the first line of the first prompt.
+    public mutating func rename(to name: String) {
+        let name = name.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        customTitle = nil
+        if !name.isEmpty && name != title { customTitle = String(name.prefix(100)) }
+    }
+
+    /// Looks in the title, the prompts and the replies.
+    public func matches(_ search: String) -> Bool {
+        let search = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return search.isEmpty || ([title ?? ""] + turns.flatMap { [$0.prompt, $0.reply] }).contains { $0.localizedStandardContains(search) }
     }
 }

@@ -71,9 +71,9 @@ The app itself uses the network only for Morning Brief, and not while that is of
 - Only common documents, media and folders are opened as files. Scripts, source code, link files, aliases, installers, web pages and unknown types are only shown in Finder.
 - A document is opened by its usual app. A flaw in that app, or a macro in an old Office file, is outside what this app can check.
 - Links in replies are shown as text and cannot be clicked.
-- News text is untrusted. It is shown as plain text, never reaches the model or a tool, and its links cannot be clicked.
+- News text is untrusted. It is shown as plain text, never reaches the model or a tool, and its links cannot be clicked. The website of each link is shown, and the full address can be copied.
 - Morning Brief accepts only `https`, stays on the website of the feed (the same host name, with or without `www.`), and refuses addresses on this Mac or a local network, also after a redirect. A host name is checked just before the connection. If it changes to a local address in between, the request is still sent, but the answer is thrown away. Behind a proxy this second check is not possible.
-- The chat shows each tool that ran and its real result.
+- The chat shows each tool that ran and its real result. A long result starts folded, with a button that shows all of it.
 
 ## What the model is good and bad at
 

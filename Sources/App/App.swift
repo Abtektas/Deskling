@@ -31,38 +31,24 @@ struct ContentView: View {
     let brief: BriefRunner
     @Environment(\.openWindow) private var openWindow
     @FocusState private var isSidebarFocused: Bool
-    @State private var deleting: Conversation.ID?
 
     var body: some View {
         NavigationSplitView {
-            List(model.conversations, selection: $model.selection) { conversation in
-                VStack(alignment: .leading) {
-                    if let title = conversation.title { Text(verbatim: title).lineLimit(1) } else { Text("New Conversation") }
-                    Text(conversation.updatedAt, format: .dateTime.day().month().hour().minute())
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                .contextMenu { Button("Delete", role: .destructive) { deleting = conversation.id } }
-            }
-            .focused($isSidebarFocused)
-            .onDeleteCommand { deleting = model.selection }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 220)
-            .toolbar {
-                Button("Morning Brief", systemImage: "sun.horizon") { openWindow(id: "brief") }
-                Button("New Conversation", systemImage: "square.and.pencil") { model.newConversation() }
-            }
+            SidebarView(model: model, focus: $isSidebarFocused)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 230)
         } detail: {
             if let conversation = model.selected {
                 ChatView(model: model, conversation: conversation, sidebarFocus: $isSidebarFocused).id(conversation.id)
             }
         }
         .onAppear { brief.openWindow = { openWindow(id: "brief") } }
-        .confirmationDialog("Delete this conversation?", isPresented: .constant(deleting != nil)) {
-            Button("Delete", role: .destructive) {
-                if let deleting { model.delete(deleting) }
-                deleting = nil
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button("Morning Brief", systemImage: "sun.horizon") { openWindow(id: "brief") }.help("Morning Brief")
+                Button("New Conversation", systemImage: "square.and.pencil") { model.newConversation() }.help("New Conversation")
             }
-            Button("Cancel", role: .cancel) { deleting = nil }
         }
+        .frame(minWidth: 620, minHeight: 420)
         .alert("Couldn't save or delete the conversation", isPresented: .constant(model.storageError != nil)) {
             Button("OK") { model.storageError = nil }
         } message: {
@@ -87,14 +73,15 @@ struct ChatView: View {
                 ScrollView { ReadyPromptsView(pick: pick).padding() }
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 16) {
+                    LazyVStack(alignment: .leading, spacing: 24) {
                         ForEach(conversation.turns) { turn in
                             TurnView(turn: turn, responding: model.respondingIn == conversation.id
                                      && turn.id == conversation.turns.last?.id, waiting: model.isWaitingForMac)
                         }
                     }
                     .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: 760)
+                    .frame(maxWidth: .infinity)
                 }
                 .defaultScrollAnchor(.bottom)
             }
@@ -159,10 +146,18 @@ struct ReadyPromptsView: View {
     let pick: (ReadyPrompt) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("What can I help with?").font(.title2).bold().accessibilityAddTraits(.isHeader)
+                Text("Type a message below, or start with a ready-made prompt. You can change it before you send it. Conversations stay on this Mac.")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(ReadyPrompt.Group.allCases, id: \.self) { group in
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(verbatim: group.title).font(.headline).accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: group.title).font(.headline).accessibilityAddTraits(.isHeader)
+                        Text(verbatim: group.explanation).font(.callout).foregroundStyle(.secondary)
+                    }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 8)], spacing: 8) {
                         ForEach(ReadyPrompt.all.filter { $0.group == group }) { ready in
                             Button { pick(ready) } label: {
@@ -215,17 +210,17 @@ struct TurnView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: turn.prompt)
                 .padding(10)
-                .background(.tint.opacity(0.15), in: .rect(cornerRadius: 10))
+                .background(.tint.opacity(0.18), in: .rect(cornerRadius: 12))
+                .padding(.leading, 60)
                 .frame(maxWidth: .infinity, alignment: .trailing)
-            ForEach(turn.toolRuns) { run in
-                VStack(alignment: .leading, spacing: 4) {
-                    Label { Text(verbatim: run.tool).monospaced() } icon: { icon(run.status) }
-                    Text(verbatim: run.output).font(.callout).foregroundStyle(.secondary)
-                }
-                .padding(8)
-                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
+                .accessibilityLabel(Text("You: \(turn.prompt)"))
+            HStack {
+                Label { Text(verbatim: appName) } icon: { Image(systemName: "sparkles") }.fontWeight(.semibold)
+                if !responding && !turn.reply.isEmpty { CopyButton(title: "Copy reply", text: turn.reply) }
             }
-            if !turn.reply.isEmpty { Text(ReplyMarkdown.attributed(turn.reply)) }
+            .font(.callout).foregroundStyle(.secondary)
+            ForEach(turn.toolRuns) { ToolRunView(run: $0) }
+            if !turn.reply.isEmpty { Text(ReplyMarkdown.attributed(turn.reply)).lineSpacing(3) }
             if responding { ProgressView().controlSize(.small) }
             if responding && waiting {
                 Text("Waiting for macOS. If a permission dialog is open, answer it to continue.")
@@ -237,14 +232,6 @@ struct TurnView: View {
         }
         .textSelection(.enabled)
     }
-
-    private func icon(_ status: ToolRun.Status) -> some View {
-        switch status {
-        case .succeeded: Image(systemName: "checkmark.circle").accessibilityLabel("Succeeded")
-        case .declined: Image(systemName: "hand.raised").accessibilityLabel("Declined")
-        case .failed: Image(systemName: "xmark.circle").accessibilityLabel("Failed")
-        }
-    }
 }
 
 struct ConfirmationView: View {
@@ -254,28 +241,33 @@ struct ConfirmationView: View {
     @State private var isReady = false
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading) {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "hand.raised.fill").font(.title2).foregroundStyle(.orange).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
                 switch request {
                 case .openFile(let path):
-                    Text("Open this file?").bold()
+                    Text("Open this file?").font(.headline)
                     Text(verbatim: path.showingHiddenCharacters)
                 case .createReminder(let title, let due):
-                    Text("Create this reminder?").bold()
+                    Text("Create this reminder?").font(.headline)
                     Text(verbatim: title.showingHiddenCharacters)
-                    if let due { Text(due, format: .dateTime) }
+                    if let due { Text(due, format: Date.FormatStyle(date: .complete, time: .shortened)) }
                 }
+                Text("Nothing happens until you choose.").font(.callout).foregroundStyle(.secondary)
             }
             .textSelection(.enabled)
             Spacer()
-            Button("Cancel") { answer(false) }
+            Button("Cancel") { answer(false) }.keyboardShortcut(.cancelAction)
             Button("Allow") { answer(true) }.buttonStyle(.borderedProminent).disabled(!isReady)
         }
+        .controlSize(.large)
         .task {
             try? await Task.sleep(for: .seconds(0.7))
             isReady = true
         }
         .padding()
-        .background(.yellow.opacity(0.15))
+        .background(.orange.opacity(0.12), in: .rect(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).stroke(.orange.opacity(0.4)) }
+        .padding([.horizontal, .top])
     }
 }
