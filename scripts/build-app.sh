@@ -20,6 +20,8 @@ app=${1:-build}/$name.app
 mkdir -p $app/Contents/MacOS $app/Contents/Resources/en.lproj
 sed "s/@APP_NAME@/$name/g" Support/Info.plist > $app/Contents/Info.plist
 cp Support/en.lproj/Localizable.strings $app/Contents/Resources/en.lproj/
+# A new file instead of new contents: macOS kills a running app whose signed file changes under it.
+rm -f $app/Contents/MacOS/$name
 cp "$(swift build -c release --show-bin-path)/App" $app/Contents/MacOS/$name
 identity=${SIGN_IDENTITY:-}
 [[ -z $identity && -f signing.local ]] && identity=$(<signing.local)
