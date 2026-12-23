@@ -67,12 +67,13 @@ func python(_ assertion: String) -> Check {
             let body = rest.drop { $0 != "\n" }
             code = String(body.range(of: "```").map { body[..<$0.lowerBound] } ?? body)
         }
-        // Generated code runs only when it uses plain language features.
+        // Generated code runs only when it uses plain language features, and without network or file writes.
         let banned = ["import", "open(", "exec", "eval", "__", "input(", "compile", "globals", "getattr"]
         if let word = banned.first(where: { code.contains($0) }) { return "not run, contains \(word)" }
         let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/python3")
-        process.arguments = ["-I", "-c", "import signal\nsignal.alarm(5)\n\(code)\n\(assertion)"]
+        process.executableURL = URL(filePath: "/usr/bin/sandbox-exec")
+        process.arguments = ["-p", "(version 1)(allow default)(deny network*)(deny file-write*)",
+                             "/usr/bin/python3", "-I", "-c", "import signal\nsignal.alarm(5)\n\(code)\n\(assertion)"]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { return "python did not start" }
