@@ -7,6 +7,7 @@ struct ToolExpectation: Sendable {
     /// Text that must appear in the arguments of the last call.
     var argument: String?
     var due: (@Sendable (Date?) -> Bool)?
+    var reply: Check?
 }
 
 enum Kind: Sendable {
@@ -41,9 +42,9 @@ private func one(_ category: String, _ prompt: String, _ check: @escaping Check)
 }
 
 private func tool(_ prompt: String, _ sequences: [[String]], argument: String? = nil,
-                  due: (@Sendable (Date?) -> Bool)? = nil) -> Case {
+                  due: (@Sendable (Date?) -> Bool)? = nil, reply: Check? = nil) -> Case {
     Case(category: sequences == [[]] ? "no-tool" : "tools",
-         kind: .tool(prompt, .init(sequences: sequences, argument: argument, due: due)))
+         kind: .tool(prompt, .init(sequences: sequences, argument: argument, due: due, reply: reply)))
 }
 
 private func isDue(daysFromNow days: Int, hour: Int) -> @Sendable (Date?) -> Bool {
@@ -190,9 +191,10 @@ let cases: [Case] = [
     tool("Add a reminder to buy milk", [["createReminder"]], argument: "milk", due: { $0 == nil }),
 
     // No tool needed
-    tool("What is the capital of France?", [[]]),
+    tool("What is the capital of France?", [[]], reply: has(["paris"])),
     tool("Write a two-line poem about autumn.", [[]]),
-    tool("What does the Calendar app do on a Mac?", [[]]),
+    tool("What does the Calendar app do on a Mac?", [[]],
+         reply: all(has(["event", "schedule", "appointment"]), lacks("foundation model", "cannot provide"))),
     tool("Give me three tips for remembering people's names.", [[]]),
     tool("What is a PDF file?", [[]]),
 ]

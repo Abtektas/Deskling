@@ -18,9 +18,10 @@ public final class Assistant {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "EEEE yyyy-MM-dd HH:mm"
+        // No "you are an assistant" line: with one, the model answers ordinary questions by introducing itself.
         return """
-            You are a helpful assistant in a Mac app. Reply in the user's language. \
-            Use a tool only when the user asks for an action or information on this Mac. \
+            Answer the user's questions and chat with them in their language. \
+            Use a tool only to act on this Mac or read its state. \
             Report only what the tool returned. Now: \(formatter.string(from: now)).
             """
     }
@@ -31,7 +32,9 @@ public final class Assistant {
         to prompt: String, history: [Turn], update: @escaping @MainActor (Turn) -> Void
     ) async -> Turn {
         let state = TurnState(Turn(prompt: prompt), update)
-        let budget = ContextBudget.historyTokens(contextSize: model.contextSize, prompt: prompt)
+        // Newer Macs have a larger window, but a full one delays the first word by 10 seconds or more.
+        let window = min(model.contextSize, ContextBudget.baselineWindow)
+        let budget = ContextBudget.historyTokens(contextSize: window, prompt: prompt)
         do {
             do {
                 try await stream(prompt, history: ContextBudget.recentTurns(history, within: budget), into: state)

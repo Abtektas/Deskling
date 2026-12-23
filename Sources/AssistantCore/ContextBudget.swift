@@ -2,6 +2,8 @@ import Foundation
 
 /// Keeps a conversation inside the model's context window, which input and output share.
 public enum ContextBudget {
+    /// The window of the smallest supported configuration, macOS 26 on M1.
+    static let baselineWindow = 4096
     /// Room kept for the tool definitions and instructions, and for the reply.
     static let fixedTokens = 700
     static let replyTokens = 900

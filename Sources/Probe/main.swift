@@ -95,6 +95,8 @@ func runTool(_ prompt: String, _ expected: ToolExpectation, _ outcome: inout Out
         outcome.problem = "argument lacks \(argument)"
     } else if let due = expected.due, await !due(mac.reminders.last?.due) {
         outcome.problem = "wrong due date"
+    } else {
+        outcome.problem = expected.reply?(turn.reply)
     }
 }
 
