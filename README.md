@@ -15,7 +15,7 @@ It chats, and it can use five tools on your Mac:
 - A Mac with Apple silicon, macOS 26 or later, and Apple Intelligence turned on with its model downloaded
 - Xcode 27 or later to build. The Command Line Tools alone are not enough, because they lack the framework's macro plugin.
 
-Tested only on an M4 Mac with macOS 27.3. Not tested on M1 or on macOS 26, where the model's context window is 4,096 tokens instead of 8,192.
+Tested only on an M4 Mac with macOS 27.3, including the app's windows and permission dialogs. Not tested on M1 or on macOS 26, where the model's context window is 4,096 tokens instead of 8,192.
 
 ## Build
 

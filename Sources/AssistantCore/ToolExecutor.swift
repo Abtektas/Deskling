@@ -58,6 +58,8 @@ public enum ConfirmationRequest: Sendable, Equatable {
 public actor ToolExecutor {
     public typealias Confirm = @Sendable (ConfirmationRequest) async -> Bool
     public typealias Record = @Sendable (ToolRun) async -> Void
+    /// Told true when macOS takes long to answer, which usually means a permission dialog is open, then false.
+    public typealias Waiting = @Sendable (Bool) async -> Void
 
     static let maxFiles = 10
     static let maxTitle = 300
@@ -67,10 +69,17 @@ public actor ToolExecutor {
     private let actions: any MacActions
     private let confirm: Confirm
     private let record: Record
+    private let waiting: Waiting
+    private let slowAfter: Duration
+    /// The model may run several tools at once.
+    private var slowCalls = 0
     private var lastResults: [FoundFile] = []
     private var location: FileLocation { FileLocation(home: actions.home) }
 
-    public init(actions: any MacActions, confirm: @escaping Confirm, record: @escaping Record) {
+    public init(actions: any MacActions, confirm: @escaping Confirm, record: @escaping Record,
+                waiting: @escaping Waiting = { _ in }, slowAfter: Duration = .seconds(2)) {
+        self.waiting = waiting
+        self.slowAfter = slowAfter
         self.actions = actions
         self.confirm = confirm
         self.record = record
@@ -82,6 +91,30 @@ public actor ToolExecutor {
         guard await confirm(request) else { throw Declined() }
         try Task.checkCancellation()
         try await action()
+    }
+
+    /// Every slow call to the Mac goes through here. The user's own confirmation is not counted.
+    private func onMac<Result>(_ call: (any MacActions) async throws -> Result) async throws -> Result {
+        let notice = Task {
+            try await Task.sleep(for: slowAfter)
+            slowCalls += 1
+            await waiting(true)
+        }
+        func finish() async {
+            notice.cancel()
+            // Waits for a notice that is just being sent, so it cannot arrive after the call has ended.
+            guard case .success = await notice.result else { return }
+            slowCalls -= 1
+            if slowCalls == 0 { await waiting(false) }
+        }
+        do {
+            let result = try await call(actions)
+            await finish()
+            return result
+        } catch {
+            await finish()
+            throw error
+        }
     }
 
     /// Runs one tool. Failures become output, so the model can tell the user what happened.
@@ -104,7 +137,7 @@ public actor ToolExecutor {
     }
 
     func openApp(name: String, arguments: String) async throws -> String {
-        try await run("openApp", arguments) { "Opened \(try await actions.openApp(named: name).showingHiddenCharacters)." }
+        try await run("openApp", arguments) { "Opened \(try await onMac { try await $0.openApp(named: name) }.showingHiddenCharacters)." }
     }
 
     func findFiles(name: String?, kind: FileKind?, arguments: String) async throws -> String {
@@ -117,7 +150,7 @@ public actor ToolExecutor {
             guard query.kind != .folder || !query.words.isEmpty else {
                 throw MacActionError.notAllowed("a folder search needs a name")
             }
-            let result = try await actions.findFiles(query, limit: Self.maxFiles)
+            let result = try await onMac { try await $0.findFiles(query, limit: Self.maxFiles) }
             lastResults = Array(result.files.prefix(Self.maxFiles))
             var lines: [String] = []
             if lastResults.isEmpty {
@@ -138,17 +171,17 @@ public actor ToolExecutor {
         try await run("openFile", arguments) {
             let path = try await resolve(file)
             if inFinder {
-                try await actions.showInFinder(path)
+                try await onMac { try await $0.showInFinder(path) }
                 return "Shown in Finder: \(location.display(path))"
             }
-            let file = try await actions.checkFile(path)
-            try await confirmed(.openFile(path: file.path)) { try await actions.openFile(file) }
+            let file = try await onMac { try await $0.checkFile(path) }
+            try await confirmed(.openFile(path: file.path)) { try await onMac { try await $0.openFile(file) } }
             return "Opened \(location.display(file.path))"
         }
     }
 
     func systemStatus(arguments: String) async throws -> String {
-        try await run("systemStatus", arguments) { try await actions.systemStatus() }
+        try await run("systemStatus", arguments) { try await onMac { try await $0.systemStatus() } }
     }
 
     func createReminder(title: String, due: String?, arguments: String) async throws -> String {
@@ -159,7 +192,7 @@ public actor ToolExecutor {
             guard title.count <= Self.maxTitle else { throw MacActionError.notAllowed("the title is too long") }
             let date = try Self.parseDue(due)
             try await confirmed(.createReminder(title: title, due: date)) {
-                try await actions.createReminder(title: title, due: date)
+                try await onMac { try await $0.createReminder(title: title, due: date) }
             }
             let when = date.map { " for \($0.formatted(date: .abbreviated, time: .shortened))" } ?? ""
             return "Reminder created: \(title.showingHiddenCharacters)\(when)"
@@ -183,7 +216,7 @@ public actor ToolExecutor {
         }
         if known.count == 1 { return known[0].path }
         guard let query = FileQuery(name: file, kind: nil) else { throw MacActionError.notFound(file) }
-        let found = try await actions.findFiles(query, limit: Self.maxFiles).files
+        let found = try await onMac { try await $0.findFiles(query, limit: Self.maxFiles) }.files
         let exact = found.filter { $0.name.caseInsensitiveCompare(file) == .orderedSame }
         if exact.count == 1 { return exact[0].path }
         if found.count == 1 { return found[0].path }

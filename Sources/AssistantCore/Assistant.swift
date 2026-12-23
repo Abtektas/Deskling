@@ -29,7 +29,7 @@ public final class Assistant {
     /// Streams the turn through `update` and returns its final state. It never throws: a failure is
     /// recorded in the turn along with any partial reply and the tools that ran.
     public func respond(
-        to prompt: String, history: [Turn], update: @escaping @MainActor (Turn) -> Void
+        to prompt: String, history: [Turn], waiting: @escaping ToolExecutor.Waiting = { _ in }, update: @escaping @MainActor (Turn) -> Void
     ) async -> Turn {
         let state = TurnState(Turn(prompt: prompt), update)
         // Newer Macs have a larger window, but a full one delays the first word by 10 seconds or more.
@@ -37,17 +37,17 @@ public final class Assistant {
         let budget = ContextBudget.historyTokens(contextSize: window, prompt: prompt)
         do {
             do {
-                try await stream(prompt, history: ContextBudget.recentTurns(history, within: budget), into: state)
+                try await stream(prompt, history: ContextBudget.recentTurns(history, within: budget), waiting: waiting, into: state)
             } catch where ChatFailure(error) == .contextOverflow {
                 state.turn.reply = ""
                 let recent = ContextBudget.recentTurns(history, within: budget / 3)
                 if state.turn.toolRuns.isEmpty {
-                    try await stream(prompt, history: recent, into: state)
+                    try await stream(prompt, history: recent, waiting: waiting, into: state)
                 } else {
                     // The tools already ran. Hand over their results instead of running them again.
                     let results = state.turn.toolRuns.map { "\($0.tool): \($0.output)" }.joined(separator: "\n")
                     try await stream("\(prompt)\n\nResults:\n\(ContextBudget.truncated(results))",
-                                     history: recent, useTools: false, into: state)
+                                     history: recent, useTools: false, waiting: waiting, into: state)
                 }
             }
         } catch {
@@ -56,8 +56,10 @@ public final class Assistant {
         return state.turn
     }
 
-    private func stream(_ prompt: String, history: [Turn], useTools: Bool = true, into state: TurnState) async throws {
-        let executor = ToolExecutor(actions: actions, confirm: confirm) { run in await state.add(run) }
+    private func stream(_ prompt: String, history: [Turn], useTools: Bool = true,
+                        waiting: @escaping ToolExecutor.Waiting, into state: TurnState) async throws {
+        let executor = ToolExecutor(actions: actions, confirm: confirm, record: { run in await state.add(run) },
+                                    waiting: waiting)
         let tools = useTools ? executor.tools : []
         let session = LanguageModelSession(
             model: model, tools: tools,

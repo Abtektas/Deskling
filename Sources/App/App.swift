@@ -21,6 +21,7 @@ struct AssistantApp: App {
 
 struct ContentView: View {
     @Bindable var model: ChatModel
+    @FocusState private var isSidebarFocused: Bool
     @State private var deleting: Conversation.ID?
 
     var body: some View {
@@ -33,6 +34,7 @@ struct ContentView: View {
                 }
                 .contextMenu { Button("Delete", role: .destructive) { deleting = conversation.id } }
             }
+            .focused($isSidebarFocused)
             .onDeleteCommand { deleting = model.selection }
             .navigationSplitViewColumnWidth(min: 180, ideal: 220)
             .toolbar {
@@ -40,7 +42,7 @@ struct ContentView: View {
             }
         } detail: {
             if let conversation = model.selected {
-                ChatView(model: model, conversation: conversation).id(conversation.id)
+                ChatView(model: model, conversation: conversation, sidebarFocus: $isSidebarFocused).id(conversation.id)
             }
         }
         .confirmationDialog("Delete this conversation?", isPresented: .constant(deleting != nil)) {
@@ -61,8 +63,9 @@ struct ContentView: View {
 struct ChatView: View {
     let model: ChatModel
     let conversation: Conversation
-    @State private var draft = ""
+    var sidebarFocus: FocusState<Bool>.Binding
     @FocusState private var typing: Bool
+    @State private var draft = ""
 
     private var problem: String? { SystemLanguageModel.default.availability.problem }
 
@@ -72,7 +75,7 @@ struct ChatView: View {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     ForEach(conversation.turns) { turn in
                         TurnView(turn: turn, responding: model.respondingIn == conversation.id
-                                 && turn.id == conversation.turns.last?.id)
+                                 && turn.id == conversation.turns.last?.id, waiting: model.isWaitingForMac)
                     }
                 }
                 .padding()
@@ -103,7 +106,16 @@ struct ChatView: View {
             .padding()
         }
         .navigationTitle(conversation.title ?? String(localized: "New Conversation"))
-        .onAppear { typing = true }
+        .onAppear {
+            if model.wantsTyping { typing = true } else { sidebarFocus.wrappedValue = true }
+            model.wantsTyping = false
+        }
+        // The conversation is already on screen when "New Conversation" reuses the empty one.
+        .onChange(of: model.wantsTyping) {
+            guard model.wantsTyping else { return }
+            typing = true
+            model.wantsTyping = false
+        }
     }
 
     private func send() {
@@ -116,6 +128,7 @@ struct ChatView: View {
 struct TurnView: View {
     let turn: Turn
     let responding: Bool
+    let waiting: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -133,6 +146,10 @@ struct TurnView: View {
             }
             if !turn.reply.isEmpty { Text(ReplyMarkdown.attributed(turn.reply)) }
             if responding { ProgressView().controlSize(.small) }
+            if responding && waiting {
+                Text("Waiting for macOS. If a permission dialog is open, answer it to continue.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             if let failure = turn.failure {
                 Label(failure, systemImage: "exclamationmark.circle").foregroundStyle(.secondary)
             }

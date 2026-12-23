@@ -441,6 +441,67 @@ private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
     }
 }
 
+@Suite struct WaitingTests {
+    private actor Notices {
+        var all: [Bool] = []
+        func add(_ value: Bool) { all.append(value) }
+    }
+
+    /// Answers when the test opens the gate, like a permission dialog.
+    private actor Gate {
+        private var isOpen = false, blocked: [CheckedContinuation<Void, Never>] = []
+        func open() { isOpen = true; blocked.forEach { $0.resume() }; blocked = [] }
+        func pass() async { if !isOpen { await withCheckedContinuation { blocked.append($0) } } }
+    }
+
+    private struct GatedMac: MacActions {
+        let gate: Gate
+        var home: String { "/Users/test" }
+        func openApp(named name: String) -> String { name }
+        func findFiles(_ query: FileQuery, limit: Int) -> FileSearchResult { .init(files: [], total: 0) }
+        func fileExists(_ path: String) -> Bool { true }
+        func checkFile(_ path: String) -> CheckedFile { CheckedFile(path: path, version: "") }
+        func openFile(_ file: CheckedFile) {}
+        func showInFinder(_ path: String) {}
+        func systemStatus() async -> String { await gate.pass(); return "ok" }
+        func createReminder(title: String, due: Date?) async throws {
+            await gate.pass()
+            throw MacActionError.notAllowed("off")
+        }
+    }
+
+    private func executor(_ gate: Gate, _ notices: Notices, slowAfter: Duration) -> ToolExecutor {
+        ToolExecutor(actions: GatedMac(gate: gate), confirm: { _ in try? await Task.sleep(for: .milliseconds(400)); return true },
+                     record: { _ in }, waiting: { await notices.add($0) }, slowAfter: slowAfter)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aSlowCallIsAnnouncedAndCleared() async throws {
+        let gate = Gate(), notices = Notices()
+        let executor = executor(gate, notices, slowAfter: .milliseconds(20))
+        async let status = executor.systemStatus(arguments: "{}")
+        // Fails after the confirmation, and the notice must still go away.
+        async let reminder = executor.createReminder(title: "Call", due: nil, arguments: "{}")
+        while await notices.all.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(await notices.all == [true, true])
+        await gate.open()
+        #expect(try await status == "ok")
+        #expect(try await reminder.contains("Not allowed"))
+        #expect(await notices.all == [true, true, false])
+    }
+
+    @Test func fastCallsAndTheUsersOwnAnswerAreNotAnnounced() async throws {
+        let gate = Gate(), notices = Notices()
+        await gate.open()
+        let slow = executor(gate, notices, slowAfter: .seconds(30))
+        _ = try await slow.systemStatus(arguments: "{}")
+        #expect(await notices.all.isEmpty)
+        // The confirmation takes 400 ms, longer than the limit, but it is not macOS that is slow.
+        let quick = executor(gate, notices, slowAfter: .milliseconds(200))
+        _ = try await quick.openFile("/Users/test/a.txt", inFinder: false, arguments: "{}")
+        #expect(await notices.all.isEmpty)
+    }
+}
+
 /// Has one file with an odd name and an app whose name has a line break.
 private struct OddMac: MacActions {
     let path: String

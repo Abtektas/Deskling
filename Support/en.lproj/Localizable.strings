@@ -5,8 +5,8 @@
 "Couldn't save or delete the conversation" = "Couldn't save or delete the conversation";
 "Create this reminder?" = "Create this reminder?";
 "Declined" = "Declined";
-"Delete" = "Delete";
 "Delete this conversation?" = "Delete this conversation?";
+"Delete" = "Delete";
 "Failed" = "Failed";
 "Message" = "Message";
 "New Conversation" = "New Conversation";
@@ -25,3 +25,4 @@
 "The on-device model isn't ready. macOS may still be downloading it. Try again later." = "The on-device model isn't ready. macOS may still be downloading it. Try again later.";
 "This Mac doesn't support Apple Intelligence. A Mac with Apple silicon is required." = "This Mac doesn't support Apple Intelligence. A Mac with Apple silicon is required.";
 "This message is too long for the on-device model. Try a shorter one." = "This message is too long for the on-device model. Try a shorter one.";
+"Waiting for macOS. If a permission dialog is open, answer it to continue." = "Waiting for macOS. If a permission dialog is open, answer it to continue.";
