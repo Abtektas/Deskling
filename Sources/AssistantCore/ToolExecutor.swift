@@ -1,0 +1,164 @@
+import Foundation
+
+public struct FoundFile: Sendable, Equatable {
+    public var path: String
+    public init(path: String) { self.path = path }
+    var name: String { (path as NSString).lastPathComponent }
+}
+
+/// What the tools can do to the Mac. The probe and the tests use a fake.
+public protocol MacActions: Sendable {
+    /// Returns the name of the app that was opened.
+    func openApp(named name: String) async throws -> String
+    func findFiles(named name: String, limit: Int) async throws -> [FoundFile]
+    func fileExists(_ path: String) -> Bool
+    func openFile(_ path: String) async throws
+    func showInFinder(_ path: String) async throws
+    func systemStatus() async throws -> String
+    func createReminder(title: String, due: Date?) async throws
+}
+
+public enum MacActionError: Error, Equatable {
+    case notFound(String)
+    case notAllowed(String)
+
+    var explanation: String {
+        switch self {
+        case .notFound(let what): "Not found: \(what)"
+        case .notAllowed(let why): "Not allowed: \(why)"
+        }
+    }
+}
+
+/// An action the user must accept before it runs.
+public enum ConfirmationRequest: Sendable, Equatable {
+    case openFile(path: String)
+    case createReminder(title: String, due: Date?)
+}
+
+/// The only route from the model to the Mac. It holds `MacActions` privately, so a tool cannot
+/// skip the confirmation, the output limit or the record of what ran.
+public actor ToolExecutor {
+    public typealias Confirm = @Sendable (ConfirmationRequest) async -> Bool
+    public typealias Record = @Sendable (ToolRun) async -> Void
+
+    static let maxFiles = 10
+
+    private let actions: any MacActions
+    private let confirm: Confirm
+    private let record: Record
+    private var lastResults: [FoundFile] = []
+
+    public init(actions: any MacActions, confirm: @escaping Confirm, record: @escaping Record) {
+        self.actions = actions
+        self.confirm = confirm
+        self.record = record
+    }
+
+    private struct Declined: Error {}
+
+    private func confirmed(_ request: ConfirmationRequest, _ action: () async throws -> Void) async throws {
+        guard await confirm(request) else { throw Declined() }
+        try Task.checkCancellation()
+        try await action()
+    }
+
+    /// Runs one tool. Failures become output, so the model can tell the user what happened.
+    private func run(_ tool: String, _ arguments: String, _ body: () async throws -> String) async throws -> String {
+        try Task.checkCancellation()
+        let result: (String, ToolRun.Status)
+        do {
+            result = (try await body(), .succeeded)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch is Declined {
+            result = ("The user declined. Nothing was done.", .declined)
+        } catch {
+            let reason = (error as? MacActionError)?.explanation ?? error.localizedDescription
+            result = ("Failed. \(reason)", .failed)
+        }
+        let output = ContextBudget.truncated(result.0)
+        await record(ToolRun(tool: tool, arguments: arguments, output: output, status: result.1))
+        return output
+    }
+
+    func openApp(name: String, arguments: String) async throws -> String {
+        try await run("openApp", arguments) { "Opened \(try await actions.openApp(named: name))." }
+    }
+
+    func findFiles(name: String, arguments: String) async throws -> String {
+        try await run("findFiles", arguments) {
+            lastResults = Array(try await actions.findFiles(named: name, limit: Self.maxFiles).prefix(Self.maxFiles))
+            return lastResults.isEmpty ? "No files found." : Self.list(lastResults)
+        }
+    }
+
+    func openFile(_ file: String, inFinder: Bool, arguments: String) async throws -> String {
+        try await run("openFile", arguments) {
+            let path = try await resolve(file)
+            if inFinder {
+                try await actions.showInFinder(path)
+                return "Shown in Finder: \(path)"
+            }
+            try await confirmed(.openFile(path: path)) { try await actions.openFile(path) }
+            return "Opened \(path)"
+        }
+    }
+
+    func systemStatus(arguments: String) async throws -> String {
+        try await run("systemStatus", arguments) { try await actions.systemStatus() }
+    }
+
+    func createReminder(title: String, due: String?, arguments: String) async throws -> String {
+        try await run("createReminder", arguments) {
+            let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { throw MacActionError.notAllowed("the title is empty") }
+            let date = try Self.parseDue(due)
+            try await confirmed(.createReminder(title: title, due: date)) {
+                try await actions.createReminder(title: title, due: date)
+            }
+            let when = date.map { " for \($0.formatted(date: .abbreviated, time: .shortened))" } ?? ""
+            return "Reminder created: \(title)\(when)"
+        }
+    }
+
+    /// Accepts a path, a file name from the last search, or a name that matches exactly one file.
+    private func resolve(_ file: String) async throws -> String {
+        let path = (file as NSString).expandingTildeInPath
+        if path.hasPrefix("/") {
+            guard actions.fileExists(path) else { throw MacActionError.notFound(file) }
+            return path
+        }
+        let known = lastResults.filter { $0.name.caseInsensitiveCompare(file) == .orderedSame }
+        if known.count == 1 { return known[0].path }
+        let found = try await actions.findFiles(named: file, limit: Self.maxFiles)
+        let exact = found.filter { $0.name.caseInsensitiveCompare(file) == .orderedSame }
+        if exact.count == 1 { return exact[0].path }
+        if found.count == 1 { return found[0].path }
+        guard !found.isEmpty else { throw MacActionError.notFound(file) }
+        lastResults = found
+        throw MacActionError.notAllowed("several files match, ask the user which one:\n\(Self.list(found))")
+    }
+
+    private static func list(_ files: [FoundFile]) -> String {
+        files.map { ($0.path as NSString).abbreviatingWithTildeInPath }.joined(separator: "\n")
+    }
+
+    /// Local time as "yyyy-MM-dd HH:mm", or a date alone, which means 9:00. An unreadable date is an
+    /// error, so a reminder is never created without the time the user asked for.
+    static func parseDue(_ text: String?) throws -> Date? {
+        guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.isLenient = false
+        for format in ["yyyy-MM-dd HH:mm", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss"] {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: text) { return date }
+        }
+        formatter.dateFormat = "yyyy-MM-dd"
+        if let day = formatter.date(from: text) {
+            return Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: day)
+        }
+        throw MacActionError.notAllowed("the due date must look like 2026-01-31 15:00")
+    }
+}
