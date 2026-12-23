@@ -1,0 +1,398 @@
+@testable import AssistantCore
+import Foundation
+import Synchronization
+import Testing
+
+private let html = "<p>First &amp; <b>best</b> line.</p><script>alert(1)</script><p>Second&nbsp;line&#33; <a href='x'>Continue reading...</a></p>"
+
+private func rss(_ items: String) -> Data { Data("<rss version=\"2.0\"><channel><title>Feed</title>\(items)</channel></rss>".utf8) }
+
+private func item(_ title: String, _ text: String = "Short text.") -> String {
+    "<item><title>\(title)</title><description><![CDATA[\(text)]]></description><link>https://news.example/\(title.count)</link></item>"
+}
+
+private func items(_ data: Data) throws -> [FeedItem] { try FeedParser.feed(in: data, limit: 20).items }
+
+@Suite struct FeedTests {
+    @Test func readsRSS() throws {
+        let data = rss("<item><title>A &amp; B</title><link> https://news.example/a </link><description><![CDATA[\(html)]]></description>"
+            + "<media:content url=\"x\"><media:title>Photo</media:title></media:content><pubDate>Wed, 23 Dec 2026 13:37:26 GMT</pubDate></item>")
+        let found = try items(data)
+        #expect(found == [FeedItem(title: "A & B", text: "First & best line.\nSecond line!", link: URL(string: "https://news.example/a"),
+                                   date: Date(timeIntervalSince1970: 1_798_033_046))])
+    }
+
+    @Test func readsAtom() throws {
+        let data = Data("""
+            <feed xmlns="http://www.w3.org/2005/Atom"><title>Feed</title><entry><updated>2026-12-17T14:59:13.771Z</updated>
+            <title>T</title><link href="https://news.example/t"/><link rel="enclosure" href="https://news.example/t.jpg"/>
+            <author><name>Someone</name></author><content type="html">&lt;p&gt;Body&lt;/p&gt;</content></entry></feed>
+            """.utf8)
+        let item = try #require(try items(data).first)
+        #expect(item.title == "T" && item.text == "Body" && item.link?.path() == "/t" && item.date != nil)
+    }
+
+    @Test func refusesBrokenAndDangerousFiles() {
+        let entity = "<!DOCTYPE rss [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><rss><channel><item><title>&x;</title></item></channel></rss>"
+        let bomb = "<!doctype rss [<!ENTITY a \"aaaa\"><!ENTITY b \"&a;&a;&a;\">]><rss><channel><item><title>&b;</title></item></channel></rss>"
+        for text in [entity, bomb, "<rss><channel><item><title>x</item>", "<html><body>Sign in</body></html>", "not xml", ""] {
+            #expect(throws: FeedError.notAFeed) { try items(Data(text.utf8)) }
+        }
+        let hidden = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>" + entity
+        #expect(throws: FeedError.notAFeed) { try items(hidden.data(using: .utf16)!) }
+    }
+
+    @Test func limitsCountsAndLengths() throws {
+        let many = try items(rss((1...200).map { item("n\($0)") }.joined()))
+        #expect(many.count == 20)
+        let long = try #require(try items(rss(item(String(repeating: "t", count: 5_000), String(repeating: "word ", count: 9_000)))).first)
+        #expect(long.title.count == FeedParser.maxTitle && long.text.count <= 2 * FeedParser.maxField)
+    }
+
+    @Test func cleansLinksAndHiddenCharacters() throws {
+        for address in ["http://news.example/a", "file:///etc/passwd", "javascript:alert(1)", "deskling://x", "https://bank.example@evil.example/"] {
+            let data = rss("<item><title>a\u{202E}b\u{E0041}</title><link>\(address)</link></item>")
+            let item = try #require(try items(data).first)
+            #expect(item.link == nil, "\(address)")
+            #expect(item.title == "ab")
+        }
+    }
+
+    @Test func readsNorwegianInAnyEncoding() throws {
+        let title = "Blåbær på øya – «ærlig talt»"
+        for (name, encoding) in [("utf-8", String.Encoding.utf8), ("ISO-8859-1", .windowsCP1252), ("windows-1252", .windowsCP1252), ("utf-16", .utf16)] {
+            let text = "<?xml version=\"1.0\" encoding=\"\(name)\"?>\n<rss><channel><title>Øyavisa</title>\(item(title, "Én til:\n&aring;pent &oslash;ye"))</channel></rss>"
+            let feed = try FeedParser.feed(in: try #require(text.data(using: encoding)), limit: 5)
+            #expect(feed.title == "Øyavisa" && feed.items.first?.title == title && feed.items.first?.text == "Én til: åpent øye", "\(name)")
+        }
+    }
+}
+
+@Suite struct WebTextTests {
+    @Test func showsTheWholeDescription() {
+        #expect(WebText.shown("First line.\nSecond line.", title: "T") == "First line.\nSecond line.")
+        #expect(WebText.shown("Bridge reopens\nCars are back.", title: "Bridge reopens") == "Cars are back.")
+        for text in ["", "Bridge reopens.", "…\n"] { #expect(WebText.shown(text, title: "Bridge reopens") == nil) }
+    }
+
+    @Test func cutsLongTextAtAWord() throws {
+        let cut = try #require(WebText.shown((1...300).map { "word\($0)," }.joined(separator: " "), title: "T"))
+        #expect(cut.count <= 600 && cut.contains(#/word[0-9]+…$/#) && !cut.hasSuffix(",…"))
+        #expect(WebText.shown(String(repeating: "x", count: 900), title: "T")?.count == 601)
+    }
+
+    @Test(arguments: [
+        ("<meta property=\"og:description\" content=\"Bær &amp; brød\">", "Bær & brød"),
+        ("<meta content='It is \"open\" > closed' property='og:description' />", "It is \"open\" > closed"),
+        ("<meta name=description content=\"Plain\"><META PROPERTY=\"og:description\" CONTENT=\"Better\">", "Better"),
+        ("<meta property=\"og:description\" content=\"\"><meta name=\"description\" content=\"Plain\">", "Plain"),
+        ("<meta name=\"viewport\" content=\"width\"><p>Text</p>", nil),
+        ("<meta property=\"og:description\" content=\"never closed", nil),
+        ("<meta name=\"description\" content=\"&lt;b&gt;Bold&lt;/b&gt;\u{202E} text\">", "<b>Bold</b> text"),
+    ] as [(String, String?)])
+    func readsThePagesOwnSummary(html: String, expected: String?) { #expect(WebText.pageSummary(in: html) == expected) }
+
+    @Test func hostilePagesAreReadQuickly() {
+        let start = ContinuousClock.now
+        for part in ["<meta ", "<meta a=\"", "<!--", "<script>", "<meta a a a a"] {
+            let text = String(repeating: part, count: WebLoader.maxPageBytes / part.count)
+            _ = WebText.pageSummary(in: text)
+            _ = WebText.plain(String(text.prefix(FeedParser.maxField)))
+        }
+        #expect(ContinuousClock.now - start < .seconds(10))
+    }
+}
+
+/// Answers from a table instead of the network.
+private final class FakeWeb: URLProtocol {
+    static let page = Data("<meta property=\"og:description\" content=\"Hei\">".utf8)
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let url = request.url!, path = url.path()
+        func answer(_ status: Int, _ body: Data, _ headers: [String: String] = [:]) {
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers)!,
+                                cacheStoragePolicy: .notAllowed)
+            for start in stride(from: 0, to: body.count, by: 100_000) {
+                client?.urlProtocol(self, didLoad: body[start..<min(start + 100_000, body.count)])
+            }
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        func redirect(_ target: String) {
+            let response = HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil, headerFields: ["Location": target])!
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: URL(string: target)!), redirectResponse: response)
+        }
+        switch path {
+        case "/ok": answer(200, Self.page)
+        case "/missing": answer(404, Data())
+        case "/large": answer(200, Data(repeating: 65, count: WebLoader.maxFeedBytes + 1))
+        case "/to-www": redirect("https://www.news.example/ok")
+        case "/to-http": redirect("http://news.example/ok")
+        case "/to-other": redirect("https://other.example/ok")
+        case "/to-local": redirect("https://127.0.0.1/ok")
+        case "/hang": break
+        default: client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+        }
+    }
+}
+
+@Suite struct WebLoaderTests {
+    private func loader(_ addresses: [String] = ["93.184.215.14"]) -> WebLoader {
+        var loader = WebLoader()
+        loader.resolve = { _ in addresses }
+        loader.protocols = [FakeWeb.self]
+        return loader
+    }
+
+    private func url(_ text: String) -> URL { URL(string: text)! }
+
+    @Test func loadsAndFollowsOnlyTheSameSite() async throws {
+        for path in ["ok", "to-www"] { #expect(try await loader().load(url("https://news.example/\(path)"), as: .feed) == FakeWeb.page) }
+        for (path, error) in [("to-http", FeedError.notSecure), ("to-other", .otherSite), ("to-local", .otherSite),
+                              ("missing", .badStatus(404)), ("large", .tooLarge), ("offline", .noConnection)] {
+            await #expect(throws: error, "\(path)") { try await loader().load(url("https://news.example/\(path)"), as: .feed) }
+        }
+    }
+
+    @Test func aPageIsCutOffAndHasToBeOnTheFeedsSite() async throws {
+        let feed = url("https://www.news.example/rss")
+        #expect(try await loader().load(url("https://news.example/large"), as: .page(of: feed)).count == WebLoader.maxPageBytes)
+        for address in ["https://other.example/ok", "https://evil-news.example/ok", "https://tv.news.example/ok", "https://news.example.evil.example/ok"] {
+            await #expect(throws: FeedError.otherSite, "\(address)") { try await loader().load(url(address), as: .page(of: feed)) }
+        }
+    }
+
+    @Test func refusesUnsafeAddressesBeforeConnecting() async {
+        for (address, error) in [
+            ("http://news.example/ok", FeedError.notSecure), ("file:///etc/hosts", .notSecure), ("https://user:pass@news.example/ok", .notSecure),
+            ("https://news.example:8443/ok", .notSecure), ("https://localhost/ok", .notPublic), ("https://printer.local/ok", .notPublic),
+            ("https://router/ok", .notPublic), ("https://[::1]/ok", .notPublic), ("https://a.internal./ok", .notPublic),
+        ] {
+            await #expect(throws: error, "\(address)") { try await loader().load(url(address), as: .feed) }
+        }
+        // A public name that stands for a private address, also as one of several.
+        for addresses in [["127.0.0.1"], ["93.184.215.14", "192.168.1.1"], ["fe80::1%en0"], ["unknown"]] {
+            await #expect(throws: FeedError.notPublic) { try await loader(addresses).load(url("https://news.example/ok"), as: .feed) }
+        }
+        await #expect(throws: FeedError.noConnection) { try await loader([]).load(url("https://news.example/ok"), as: .feed) }
+    }
+
+    /// Uses the system's resolver, which answers these without a network.
+    @Test func otherSpellingsOfLocalAddressesAreRefused() async {
+        for address in ["https://127.0.0.1/", "https://127.1/", "https://0x7f.0.0.1/", "https://10.0.0.1/", "https://169.254.169.254/"] {
+            await #expect(throws: FeedError.self, "\(address)") { try await WebLoader().check(url(address)) }
+        }
+    }
+
+    @Test func knowsPublicAddresses() {
+        for address in ["8.8.8.8", "172.32.0.1", "100.128.0.1", "2a00:1450:400f::1", "2001:4860:4860::8888", "::ffff:8.8.8.8", "64:ff9b::808:808"] {
+            #expect(WebLoader.isPublic(address), "\(address)")
+        }
+        for address in ["0.0.0.0", "10.1.2.3", "100.64.0.1", "127.0.0.1", "169.254.169.254", "172.16.0.1", "172.31.255.255", "192.0.2.1",
+                        "192.168.0.1", "198.18.0.1", "224.0.0.1", "255.255.255.255", "::", "::1", "fe80::1", "fc00::1", "fd12::1", "ff02::1",
+                        "::ffff:127.0.0.1", "64:ff9b::7f00:1", "2001:db8::1", "2002:7f00:1::", "2001::1", "", "news.example"] {
+            #expect(!WebLoader.isPublic(address), "\(address)")
+        }
+    }
+
+    @Test func turningOffStopsADownload() async throws {
+        let loader = loader(), target = url("https://news.example/hang")
+        let task = Task { try await loader.load(target, as: .feed) }
+        try await Task.sleep(for: .milliseconds(100))
+        let start = ContinuousClock.now
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(ContinuousClock.now - start < .seconds(2))
+    }
+}
+
+@Suite struct SourceTests {
+    @Test func readyMadeSourcesAreValidAndOffAtFirst() {
+        let all = BriefSource.international + BriefSource.norwegian
+        #expect(Set(all.map(\.url)).count == all.count && all.allSatisfy { $0.url.scheme == "https" })
+        #expect(BriefStore.Contents().chosenSources.isEmpty)
+    }
+
+    @Test func addsOnlyRealFeeds() async throws {
+        let feed: BriefMaker.Load = { _, _ in rss(item("x")) }
+        let source = try await BriefSource.adding(" news.example/rss ", load: feed)
+        #expect(source == BriefSource(name: "Feed", url: URL(string: "https://news.example/rss")!))
+        await #expect(throws: FeedError.notAFeed) { try await BriefSource.adding("news.example") { _, _ in Data("<html></html>".utf8) } }
+        await #expect(throws: FeedError.notSecure) { try await BriefSource.adding("   ", load: feed) }
+        await #expect(throws: FeedError.notSecure) { try await BriefSource.adding("http://news.example/rss", load: WebLoader().load) }
+
+        var contents = BriefStore.Contents()
+        contents.add(source)
+        contents.add(source)
+        contents.add(BriefSource(name: "Copy", url: BriefSource.norwegian[0].url))
+        #expect(contents.added == [source] && contents.chosenSources.count == 2)
+        contents.remove(source)
+        #expect(contents.added.isEmpty && contents.chosenSources == [BriefSource.norwegian[0]])
+    }
+}
+
+@Suite struct BriefMakerTests {
+    private struct Day: BriefDay {
+        var isAllowed = true
+        var isEmpty = false
+        func events(on day: Date) -> [Brief.Event]? {
+            isAllowed ? (isEmpty ? [] : [.init(title: "Fake event", start: day, isAllDay: false)]) : nil
+        }
+        func reminders(on day: Date) -> [Brief.Reminder]? {
+            isAllowed ? (isEmpty ? [] : [.init(title: "Fake reminder", due: day, isOverdue: true)]) : nil
+        }
+    }
+
+    private let sources = ["One", "Two"].map { BriefSource(name: $0, url: URL(string: "https://\($0.lowercased()).example")!) }
+
+    private func make(_ day: Day = .init(), load: @escaping BriefMaker.Load) async throws -> Brief {
+        try await BriefMaker(sources: sources, load: load, day: day).make()
+    }
+
+    @Test func listsEverythingWithItsSource() async throws {
+        let brief = try await make { _, _ in rss((1...9).map { item("Item \($0)") }.joined()) }
+        #expect(brief.events.count == 1 && brief.reminders.count == 1 && brief.problems.isEmpty)
+        #expect(brief.news.map(\.source) == ["One", "One", "One", "One", "Two", "Two", "Two", "Two"])
+        #expect(brief.news.allSatisfy { $0.link?.host() == "news.example" && $0.text == "Short text." })
+    }
+
+    @Test func aFailingSourceDoesNotStopTheRest() async throws {
+        for failure in [FeedError.noConnection, .tooLarge, .otherSite] {
+            let brief = try await make { url, _ in if url.host() == "one.example" { throw failure }; return rss(item("ok")) }
+            #expect(brief.problems == ["Couldn't read One."])
+            #expect(brief.news.map(\.title) == ["ok"] && brief.events.count == 1)
+        }
+        let broken = try await make { _, _ in Data("<rss><oops".utf8) }
+        #expect(broken.problems.count == 2 && broken.news.isEmpty && broken.reminders.count == 1)
+    }
+
+    @Test func deniedAccessAndAnEmptyDayLookDifferent() async throws {
+        let denied = try await make(.init(isAllowed: false)) { _, _ in rss(item("ok")) }
+        #expect(denied.problems.count == 2 && denied.problems[0].contains("Calendar") && denied.problems[1].contains("Reminders"))
+        let empty = try await make(.init(isEmpty: true)) { _, _ in rss("") }
+        #expect(empty.events.isEmpty && empty.reminders.isEmpty && empty.problems == ["One has no news right now.", "Two has no news right now."])
+    }
+
+    @Test func readsAFewPagesOnlyForMissingText() async throws {
+        let pages = Mutex<[String]>([])
+        let brief = try await BriefMaker(sources: sources, load: { url, kind in
+            guard kind == .feed else {
+                pages.withLock { $0.append(url.absoluteString) }
+                if url.path() == "/2" { throw FeedError.badStatus(500) }
+                return Data("<meta property=\"og:description\" content=\"Page \(url.path())\">".utf8)
+            }
+            let host = url.host()!
+            return rss((1...6).map { "<item><title>No text \($0)</title><link>https://\(host)/\($0)</link></item>" }.joined()
+                + "<item><title>Elsewhere</title><link>https://other.example/x</link></item>")
+        }, day: Day(), itemsPerSource: 7).make()
+        let asked = pages.withLock { $0 }
+        #expect(asked.count == BriefMaker.maxPages && !asked.contains { $0.contains("other") })
+        #expect(brief.news.map(\.text) == ["Page /1", nil, "Page /3", "Page /4", "Page /5", "Page /6", nil,
+                                            "Page /1", nil, "Page /3", "Page /4", nil, nil, nil])
+        #expect(brief.problems.isEmpty)
+    }
+
+    @Test func completesATextThatThePublisherCut() async throws {
+        for (summary, expected) in [("The bridge opens on Monday.", "The bridge opens on Monday."), ("Another text.", "The bridge opens…")] {
+            let brief = try await BriefMaker(sources: [sources[0]], load: { _, kind in
+                if kind == .feed {
+                    return rss("<item><title>T</title><description>The bridge opens…</description><link>https://one.example/a</link></item>")
+                }
+                return Data("<meta name=\"description\" content=\"\(summary)\">".utf8)
+            }, day: Day()).make()
+            #expect(brief.news.map(\.text) == [expected])
+        }
+    }
+
+    @Test func noSourceMeansNoConnection() async throws {
+        let brief = try await BriefMaker(sources: [], load: { _, _ in Issue.record("nothing to load"); return Data() }, day: Day()).make()
+        #expect(brief.news.isEmpty && brief.events.count == 1)
+    }
+
+    @Test func aStoppedBriefIsNotFinished() async {
+        let maker = BriefMaker(sources: sources, load: { _, _ in try await Task.sleep(for: .seconds(30)); return Data() }, day: Day())
+        let task = Task { try await maker.make() }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+}
+
+@Suite struct ScheduleTests {
+    private let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Oslo")!
+        return calendar
+    }()
+
+    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0, month: Int = 6) -> Date {
+        calendar.date(from: DateComponents(year: 2027, month: month, day: day, hour: hour, minute: minute))!
+    }
+
+    private func schedule(setAt now: Date) -> BriefSchedule {
+        var schedule = BriefSchedule()
+        schedule.set(isOn: true, hour: 8, minute: 0, at: now, calendar: calendar)
+        return schedule
+    }
+
+    @Test func isOffUntilTurnedOn() {
+        #expect(!BriefSchedule().isDue(at: at(1, 9), calendar: calendar))
+        #expect(BriefSchedule().next(after: at(1, 9), calendar: calendar) == nil)
+    }
+
+    @Test func runsAtTheTimeAndOnlyOnceADay() {
+        var schedule = schedule(setAt: at(1, 7))
+        #expect(schedule.next(after: at(1, 7), calendar: calendar) == at(1, 8))
+        #expect(!schedule.isDue(at: at(1, 7, 59), calendar: calendar))
+        #expect(schedule.isDue(at: at(1, 8), calendar: calendar))
+        schedule.markHandled(at: at(1, 8))
+        for hour in 8...23 { #expect(!schedule.isDue(at: at(1, hour, 30), calendar: calendar)) }
+        #expect(schedule.next(after: at(1, 8), calendar: calendar) == at(2, 8))
+        // Moving the time to later the same day does not make a second one.
+        schedule.set(isOn: true, hour: 20, minute: 0, at: at(1, 9), calendar: calendar)
+        #expect(!schedule.isDue(at: at(1, 21), calendar: calendar))
+        #expect(schedule.isDue(at: at(2, 20), calendar: calendar))
+    }
+
+    @Test func catchesUpOnceAfterSleep() {
+        var schedule = schedule(setAt: at(1, 7))
+        // Asleep from day 1 to day 4: one brief, not three.
+        #expect(schedule.isDue(at: at(4, 13), calendar: calendar))
+        #expect(schedule.next(after: at(4, 13), calendar: calendar) == at(4, 13))
+        schedule.markHandled(at: at(4, 13))
+        #expect(!schedule.isDue(at: at(4, 13, 1), calendar: calendar))
+        #expect(schedule.next(after: at(4, 14), calendar: calendar) == at(5, 8))
+        // Woken before the time: nothing to catch up yet.
+        #expect(!schedule.isDue(at: at(5, 6), calendar: calendar))
+    }
+
+    @Test func aPassedTimeStartsTomorrow() {
+        var schedule = schedule(setAt: at(1, 15))
+        #expect(!schedule.isDue(at: at(1, 15), calendar: calendar))
+        #expect(schedule.next(after: at(1, 15), calendar: calendar) == at(2, 8))
+        // Then a time later the same day is chosen.
+        schedule.set(isOn: true, hour: 16, minute: 0, at: at(1, 15), calendar: calendar)
+        #expect(schedule.next(after: at(1, 15), calendar: calendar) == at(1, 16))
+        #expect(schedule.isDue(at: at(1, 16), calendar: calendar))
+    }
+
+    @Test func survivesClockChangesAndRestart() throws {
+        // Clocks go forward on 28 March 2027 at 2:00 in Oslo, so 2:30 does not exist.
+        var schedule = BriefSchedule()
+        schedule.set(isOn: true, hour: 2, minute: 30, at: at(27, 12, month: 3), calendar: calendar)
+        let next = try #require(schedule.next(after: at(27, 12, month: 3), calendar: calendar))
+        #expect(calendar.isDate(next, inSameDayAs: at(28, 12, month: 3)))
+        #expect(schedule.isDue(at: at(28, 4, month: 3), calendar: calendar))
+        schedule.markHandled(at: at(28, 4, month: 3))
+
+        let store = BriefStore(directory: .temporaryDirectory.appending(path: UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        var contents = BriefStore.Contents()
+        contents.schedule = schedule
+        try store.save(contents)
+        #expect(!store.load().schedule.isDue(at: at(28, 5, month: 3), calendar: calendar))
+        let mode = try FileManager.default.attributesOfItem(atPath: store.directory.path)[.posixPermissions]
+        #expect(mode as? Int == 0o700)
+    }
+}

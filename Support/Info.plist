@@ -10,9 +10,11 @@
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>26.0</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>@APP_NAME@ lists today's events in Morning Brief, if you turn it on.</string>
     <key>NSDesktopFolderUsageDescription</key><string>@APP_NAME@ searches your Desktop when you ask it to find a file.</string>
     <key>NSDocumentsFolderUsageDescription</key><string>@APP_NAME@ searches your Documents when you ask it to find a file.</string>
     <key>NSDownloadsFolderUsageDescription</key><string>@APP_NAME@ searches your Downloads when you ask it to find a file.</string>
-    <key>NSRemindersFullAccessUsageDescription</key><string>@APP_NAME@ creates a reminder only after you confirm it.</string>
+    <key>NSRemindersFullAccessUsageDescription</key><string>@APP_NAME@ creates a reminder only after you confirm it. Morning Brief, if you turn it on, lists the ones due today.</string>
 </dict>
 </plist>

@@ -5,10 +5,11 @@ import SwiftUI
 @main
 struct AssistantApp: App {
     @State private var model = ChatModel()
+    @State private var brief = BriefRunner()
 
     var body: some Scene {
         Window(Text(verbatim: appName), id: "main") {
-            ContentView(model: model)
+            ContentView(model: model, brief: brief)
         }
         .defaultSize(width: 860, height: 600)
         .commands {
@@ -16,11 +17,19 @@ struct AssistantApp: App {
                 Button("New Conversation") { model.newConversation() }.keyboardShortcut("n")
             }
         }
+        Window("Morning Brief", id: "brief") {
+            BriefView(runner: brief)
+        }
+        .defaultSize(width: 560, height: 640)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
     }
 }
 
 struct ContentView: View {
     @Bindable var model: ChatModel
+    let brief: BriefRunner
+    @Environment(\.openWindow) private var openWindow
     @FocusState private var isSidebarFocused: Bool
     @State private var deleting: Conversation.ID?
 
@@ -38,6 +47,7 @@ struct ContentView: View {
             .onDeleteCommand { deleting = model.selection }
             .navigationSplitViewColumnWidth(min: 180, ideal: 220)
             .toolbar {
+                Button("Morning Brief", systemImage: "sun.horizon") { openWindow(id: "brief") }
                 Button("New Conversation", systemImage: "square.and.pencil") { model.newConversation() }
             }
         } detail: {
@@ -45,6 +55,7 @@ struct ContentView: View {
                 ChatView(model: model, conversation: conversation, sidebarFocus: $isSidebarFocused).id(conversation.id)
             }
         }
+        .onAppear { brief.openWindow = { openWindow(id: "brief") } }
         .confirmationDialog("Delete this conversation?", isPresented: .constant(deleting != nil)) {
             Button("Delete", role: .destructive) {
                 if let deleting { model.delete(deleting) }

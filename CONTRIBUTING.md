@@ -33,6 +33,10 @@ Categories and prompts are in `Sources/Probe/Cases.swift`. The `code` category r
 
 Add it to `Sources/AssistantCore/ReadyPrompts.swift` and its strings to `Support/en.lproj/Localizable.strings`, then add sample inputs in `Sources/Probe/ReadyCases.swift`. Run the `ready-mac`, `ready-text` or `ready-pull` category with `--runs 5`, and leave the prompt out if the model is not reliable with it.
 
+## Adding a news source
+
+Add it to `BriefSource` in `Sources/AssistantCore/Brief/Feed.swift`. Use a feed that the publisher offers to everyone, and leave it unticked. Use invented text in tests, never copied news.
+
 ## Adding a tool
 
 1. Add the action to `MacActions` in `ToolExecutor.swift`, then implement it in `SystemMacActions` and `FakeMacActions`.
@@ -46,5 +50,5 @@ Add it to `Sources/AssistantCore/ReadyPrompts.swift` and its strings to `Support
 - An action that opens content or creates or changes data must go through `confirmed`. The user has to see exactly what will happen before it does.
 - No tool may run shell commands or code, or delete, move or overwrite files.
 - Treat arguments from the model as untrusted input, and check them in code.
-- No network calls and no Private Cloud Compute.
+- No network calls and no Private Cloud Compute. The only network code is `WebLoader`, for Morning Brief. Neither the model nor a tool may use it or see what it loaded.
 - Report failures and denied permissions in the tool's output, so the model cannot claim success.

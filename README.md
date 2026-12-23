@@ -1,6 +1,6 @@
 # Deskling
 
-A small macOS chat app that runs only on Apple's on-device model, through the Foundation Models framework. It is an experiment to see what that model can and cannot do.
+A small macOS chat app for Apple's on-device model, through the Foundation Models framework. The model runs only on your Mac. It is an experiment to see what that model can and cannot do.
 
 It chats, and it can use five tools on your Mac:
 
@@ -12,12 +12,22 @@ It chats, and it can use five tools on your Mac:
 
 A new conversation starts with ready-made prompts for common tasks, which are also in the menu next to the message field. Picking one only fills in the field, so you can edit it or add your text before you send it.
 
+## Morning Brief
+
+An optional daily page with today's events, reminders that are due or overdue, and news from the feeds you choose. It is off until you turn it on, and no source is chosen for you. Pick from a few ready-made international and Norwegian sources, or add any RSS or Atom feed by its `https` address.
+
+The brief is made at the time you set while the app is open. If the app was closed or the Mac was asleep, it is made once when you are back on the same day. The model is not used here: each news item shows the publisher's own title, text and link.
+
 ## Requirements
 
 - A Mac with Apple silicon, macOS 26 or later, and Apple Intelligence turned on with its model downloaded
 - Xcode 27 or later to build. The Command Line Tools alone are not enough, because they lack the framework's macro plugin.
 
-Tested only on an M4 Mac with macOS 27.3, including the app's windows and permission dialogs. Not tested on M1 or on macOS 26, where the model's context window is 4,096 tokens instead of 8,192.
+Tested only on an M4 Mac with macOS 27.3, including the app's windows and permission dialogs. Not tested:
+
+- M1, and macOS 26, where the model's context window is 4,096 tokens instead of 8,192
+- VoiceOver, and opening the ready-made prompts from the menu next to the message field
+- Morning Brief: the notification appearing on screen, opening the brief by clicking it, and waking from real sleep
 
 ## Build
 
@@ -30,16 +40,24 @@ No developer account is needed: the build is signed ad hoc. With that signature 
 
 ## Permissions
 
-macOS asks for each one the first time it is needed.
+macOS asks for each one the first time it is needed. Calendar, Reminders and Notifications are also asked for when you turn on Morning Brief, which works without them.
 
 | Permission | Why |
 |---|---|
 | Desktop, Documents, Downloads | File search. Spotlight leaves these folders out without it, and the app tells you which ones it could not search. |
-| Reminders | Creating a reminder that you confirmed |
+| Reminders | Creating a reminder that you confirmed, and listing the ones due in Morning Brief |
+| Calendar | Listing today's events in Morning Brief. The app never changes your calendar. |
+| Notifications | Saying that the brief is ready, without its contents |
 
 ## Privacy
 
-The app makes no network calls and has no analytics. Prompts and replies are processed by the on-device model, never by Private Cloud Compute. Conversations, including the file names that searches found, are stored unencrypted as JSON files in `~/Library/Application Support/Deskling`. Reminders go to your default list, which iCloud may sync.
+The app has no analytics. Prompts and replies are processed by the on-device model, never by Private Cloud Compute. Conversations, including the file names that searches found, are stored unencrypted as JSON files in `~/Library/Application Support/Deskling`. Reminders go to your default list, which iCloud may sync.
+
+The app itself uses the network only for Morning Brief, and not while that is off:
+
+- It connects to the feeds you chose. When a feed item has no text, or only a cut-off one, it also reads the summary of that article's page, for at most 10 pages per brief.
+- Those websites see your IP address, the app's name and version, and the macOS network library's version. No cookies or identifiers are sent, and never your events, reminders or conversations.
+- The latest brief, with its events and reminders, is stored unencrypted in the same folder, together with your sources.
 
 ## Safety
 
@@ -49,6 +67,8 @@ The app makes no network calls and has no analytics. Prompts and replies are pro
 - Only common documents, media and folders are opened as files. Scripts, source code, link files, aliases, installers, web pages and unknown types are only shown in Finder.
 - A document is opened by its usual app. A flaw in that app, or a macro in an old Office file, is outside what this app can check.
 - Links in replies are shown as text and cannot be clicked.
+- News text is untrusted. It is shown as plain text, never reaches the model or a tool, and its links cannot be clicked.
+- Morning Brief accepts only `https`, stays on the website of the feed (the same host name, with or without `www.`), and refuses addresses on this Mac or a local network, also after a redirect. A host name is checked just before the connection. If it changes to a local address in between, the request is still sent, but the answer is thrown away. Behind a proxy this second check is not possible.
 - The chat shows each tool that ran and its real result.
 
 ## What the model is good and bad at
@@ -80,6 +100,7 @@ Known weaknesses:
 | Path | What it holds |
 |---|---|
 | `Sources/AssistantCore` | Chat engine, tools, confirmation, file search, history |
+| `Sources/AssistantCore/Brief` | Morning Brief: sources, feed reader, network rules, schedule |
 | `Sources/App` | SwiftUI interface |
 | `Sources/Probe` | Command-line test of the real model |
 | `Sources/FakeMac` | Fake Mac actions for the probe and the unit tests |
