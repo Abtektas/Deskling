@@ -213,7 +213,7 @@ struct TurnView: View {
                 .background(.tint.opacity(0.18), in: .rect(cornerRadius: 12))
                 .padding(.leading, 60)
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .accessibilityLabel(Text("You: \(turn.prompt)"))
+                .accessibilityLabel(Text(verbatim: String(localized: "You: \(turn.prompt)")))
             HStack {
                 Label { Text(verbatim: appName) } icon: { Image(systemName: "sparkles") }.fontWeight(.semibold)
                 if !responding && !turn.reply.isEmpty { CopyButton(title: "Copy reply", text: String(ReplyMarkdown.attributed(turn.reply).characters)) }

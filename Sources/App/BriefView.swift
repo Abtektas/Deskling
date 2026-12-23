@@ -114,7 +114,7 @@ struct BriefSettingsView: View {
                     ForEach(runner.contents.added) { source in
                         HStack {
                             row(source)
-                            Button("Remove \(source.name)", systemImage: "minus.circle") { runner.remove(source) }
+                            Button(String(localized: "Remove \(source.name)"), systemImage: "minus.circle") { runner.remove(source) }
                                 .labelStyle(.iconOnly).buttonStyle(.borderless)
                         }
                     }
@@ -219,6 +219,10 @@ private struct NewsSections: View {
                 NewsGroup(title: Text("More warnings"), symbol: "exclamationmark.triangle", lines: Array(warnings.dropFirst(Self.warningsShown)), isOpen: false)
             }
         }
+        if let count = brief.warningsLeftOut {
+            Text("\(count) official warnings are not shown here, because they are older than 3 days or there are too many. Check met.no and varsom.no.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
         BriefHeader(title: "News", symbol: "newspaper")
         Text("Norwegian news is grouped by the words in it, and an item can be in the wrong group. The app doesn't judge what matters to you.")
             .font(.callout).foregroundStyle(.secondary)
@@ -227,10 +231,10 @@ private struct NewsSections: View {
             if !lines.isEmpty { NewsGroup(title: Text(topic.title), symbol: topic.symbol, lines: lines, isOpen: true) }
         }
         ForEach(others.map(\.source).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, id: \.self) { source in
-            NewsGroup(title: Text("Other news from \(source)"), symbol: "list.bullet", lines: others.filter { $0.source == source }, isOpen: false)
+            NewsGroup(title: Text(verbatim: String(localized: "Other news from \(source)")), symbol: "list.bullet", lines: others.filter { $0.source == source }, isOpen: false)
         }
         if let quiet = brief.quiet, !quiet.isEmpty {
-            Text("Nothing new from: \(quiet.formatted())").font(.callout).foregroundStyle(.secondary)
+            Text(verbatim: String(localized: "Nothing new from: \(quiet.formatted())")).font(.callout).foregroundStyle(.secondary)
         }
     }
 }

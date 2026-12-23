@@ -29,8 +29,8 @@ public enum NewsTopic: String, Codable, Sendable, CaseIterable {
 
     /// Nil when no rule fits. The words are Norwegian, so other languages are not grouped.
     public static func of(title: String, text: String) -> NewsTopic? {
-        let title = title.precomposedStringWithCanonicalMapping.lowercased()
-        let text = String(text.prefix(maxText)).precomposedStringWithCanonicalMapping.lowercased()
+        let title = title.limited(to: maxText).precomposedStringWithCanonicalMapping.lowercased()
+        let text = text.limited(to: maxText).precomposedStringWithCanonicalMapping.lowercased()
         func first(_ rules: [(NewsTopic, String)], in part: String) -> NewsTopic? {
             rules.first { part.range(of: $0.1, options: .regularExpression) != nil }?.0
         }
@@ -55,6 +55,10 @@ enum SameStory {
 }
 
 enum OfficialWarning {
+    /// A warning can be for the days after it was published, but older ones in a news feed are over.
+    static let maxAge: TimeInterval = 3 * 24 * 3600
+    static let maxShown = 200
+
     /// Red, then warnings for land with orange first, then those for ships and boats. Otherwise in the publisher's order.
     static func sorted(_ lines: [NewsLine]) -> [NewsLine] {
         func rank(_ line: NewsLine) -> Int {

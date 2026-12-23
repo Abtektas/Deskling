@@ -338,9 +338,36 @@ private final class FakeWeb: URLProtocol {
 
     @Test func hostileTextIsGroupedQuickly() {
         let took = ContinuousClock().measure {
-            for text in ["e1 ", "a", "tog og "] { _ = NewsTopic.of(title: "x", text: String(repeating: text, count: 8_000 / text.count)) }
+            for text in ["e1 ", "a", "tog og ", "\u{345}", "\u{301}"] {
+                let long = "a" + String(repeating: text, count: 50_000)
+                _ = NewsTopic.of(title: long, text: long)
+            }
         }
         #expect(took < .seconds(1))
+    }
+
+    @Test func combiningMarksDoNotGetPastTheLimits() throws {
+        let marks = "a" + String(repeating: "\u{345}", count: 100_000)
+        let feed = try FeedParser.feed(in: Data("<rss><channel><title>\(marks)</title>\(item(marks, marks))</channel></rss>".utf8), limit: 5)
+        let found = try #require(feed.items.first)
+        #expect(found.title.unicodeScalars.count <= FeedParser.maxTitle && found.text.unicodeScalars.count <= 2 * FeedParser.maxField)
+        #expect(feed.title.unicodeScalars.count <= 2 * FeedParser.maxField)
+        #expect(try #require(WebText.shown(found.text, title: "T")).unicodeScalars.count <= 601)
+    }
+
+    @Test func noWarningIsLeftOutSilently() async throws {
+        let old = dated("Snø, oransje nivå, Fjell", hoursAgo: 100)
+        let many = (1...230).map { dated("Kuling, gult nivå, Kyst \($0)", hoursAgo: 1) }.joined() + dated("Regn, rødt nivå, Vest", hoursAgo: 1)
+        func brief(_ source: BriefSource, _ items: String) async throws -> Brief {
+            try await BriefMaker(sources: [source], load: { _, _ in rss(items) }, day: Day()).make()
+        }
+        // MET lists only current warnings, so an old one still counts.
+        let met = try await brief(BriefSource.warnings[0], old), varsom = try await brief(BriefSource.warnings[1], old)
+        #expect(met.news.count == 1 && met.warningsLeftOut == nil && varsom.news.isEmpty && varsom.warningsLeftOut == 1)
+        let full = try await brief(BriefSource.warnings[0], many)
+        #expect(full.news.count == 200 && full.warningsLeftOut == 31 && full.news[0].title.contains("rødt"))
+        let undated = try await brief(BriefSource.warnings[1], (1...9).map { item("Fare \($0)") }.joined())
+        #expect(undated.news.count == 9)
     }
 
     @Test func officialWarningsComeFromTheirSourcesOnly() async throws {
@@ -348,7 +375,7 @@ private final class FakeWeb: URLProtocol {
             + dated("Kuling, gult nivå, Nord, 2026-12-24T11:00:00+00:00", hoursAgo: 1) + dated("Snø, oransje nivå, Sør", hoursAgo: 80))
         let brief = try await BriefMaker(sources: [sources[0], BriefSource.warnings[0]], load: { _, _ in feed }, day: Day()).make()
         let warnings = brief.news.filter { $0.topic == .officialWarnings }
-        #expect(warnings.count == 3 && warnings.allSatisfy { $0.source == BriefSource.warnings[0].name })
+        #expect(warnings.count == 4 && warnings.allSatisfy { $0.source == BriefSource.warnings[0].name })
         #expect(warnings[0].title.contains("rødt") && !warnings.contains { $0.title.contains("+00:00") })
         #expect(brief.news.filter { $0.source == "One" }.allSatisfy { $0.topic == .weatherAndSafety })
     }

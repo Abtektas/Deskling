@@ -40,6 +40,8 @@ public struct Brief: Codable, Sendable, Equatable {
     public var problems: [String] = []
     /// Sources that were read and had nothing recent. Optional so that an older saved brief can still be read.
     public var quiet: [String]?
+    /// How many official warnings were read but are not in the brief.
+    public var warningsLeftOut: Int?
 }
 
 /// Today's events and reminders. Their contents are only listed: neither the model nor the network sees them.
@@ -57,8 +59,8 @@ public struct BriefMaker: Sendable {
     static let undatedPerSource = 4
     static let maxPages = 10
     static let newsAge: TimeInterval = 24 * 3600
-    /// A warning can be for the days after it was published.
-    static let warningAge: TimeInterval = 3 * 24 * 3600
+    /// More than the feeds hold, so that the most severe warnings can be chosen from all of them.
+    static let warningsRead = 1_000
 
     let sources: [BriefSource]
     let load: Load
@@ -79,9 +81,10 @@ public struct BriefMaker: Sendable {
         if let reminders = await day.reminders(on: now) { brief.reminders = reminders } else {
             brief.problems.append(String(localized: "No access to Reminders. You can allow it in System Settings > Privacy & Security."))
         }
-        let feeds = await inParallel(sources) { try FeedParser.feed(in: try await load($0.url, .feed), limit: itemsPerSource).items }
+        let feeds = await inParallel(sources) { try FeedParser.feed(in: try await load($0.url, .feed), limit: BriefSource.warnings.contains($0) ? Self.warningsRead : itemsPerSource).items }
         try Task.checkCancellation()
         var needPage: [(line: Int, link: URL, feed: URL)] = []
+        var leftOut = 0
         var stories: [(words: Set<String>, line: Int)] = []
         for (source, items) in zip(sources, feeds) {
             guard let items else {
@@ -90,7 +93,9 @@ public struct BriefMaker: Sendable {
             }
             let isWarning = BriefSource.warnings.contains(source)
             if items.isEmpty && !isWarning { brief.problems.append(String(localized: "\(source.name) has no news right now.")) }
-            let recent = recent(items, at: now, age: isWarning ? Self.warningAge : Self.newsAge)
+            let recent = isWarning ? items.filter { source == .metWarnings || $0.date.map { now.timeIntervalSince($0) < OfficialWarning.maxAge } ?? true }
+                : recent(items, at: now)
+            if isWarning { leftOut += items.count - recent.count }
             if recent.isEmpty && (isWarning || !items.isEmpty) { brief.quiet = (brief.quiet ?? []) + [source.name] }
             for item in recent {
                 let words = SameStory.words(item.title)
@@ -126,15 +131,18 @@ public struct BriefMaker: Sendable {
                   line.text.map({ text.hasPrefix($0.dropLast()) }) ?? true else { continue }
             brief.news[page.line].text = text
         }
-        brief.news = OfficialWarning.sorted(brief.news.filter { $0.topic == .officialWarnings })
+        let warnings = OfficialWarning.sorted(brief.news.filter { $0.topic == .officialWarnings })
+        leftOut += max(0, warnings.count - OfficialWarning.maxShown)
+        if leftOut > 0 { brief.warningsLeftOut = leftOut }
+        brief.news = warnings.prefix(OfficialWarning.maxShown)
             + brief.news.filter { $0.topic != .officialWarnings }
         return brief
     }
 
-    private func recent(_ items: [FeedItem], at now: Date, age: TimeInterval) -> [FeedItem] {
+    private func recent(_ items: [FeedItem], at now: Date) -> [FeedItem] {
         var undated = 0
         return items.filter { item in
-            if let date = item.date { return now.timeIntervalSince(date) < age }
+            if let date = item.date { return now.timeIntervalSince(date) < Self.newsAge }
             undated += 1
             return undated <= Self.undatedPerSource
         }

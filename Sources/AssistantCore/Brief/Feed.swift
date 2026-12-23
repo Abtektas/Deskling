@@ -26,9 +26,11 @@ public struct BriefSource: Codable, Sendable, Equatable, Identifiable {
         BriefSource("TV 2", "https://www.tv2.no/rss/nyheter"),
         BriefSource("VG", "https://www.vg.no/rss/feed"),
     ]
+    /// Holds only warnings that are in force or coming, so none of them is too old to show.
+    static let metWarnings = BriefSource("MET Norway (weather warnings)", "https://api.met.no/weatherapi/metalerts/2.0/current.rss")
     /// Official warnings that are in force or new. Shown first, whatever they say.
     public static let warnings = [
-        BriefSource("MET Norway (weather warnings)", "https://api.met.no/weatherapi/metalerts/2.0/current.rss"),
+        metWarnings,
         BriefSource("Varsom (floods, landslides, avalanches, ice)", "https://www.varsom.no/nyheter/rss/"),
     ]
     public static let publicServices = [
@@ -47,7 +49,7 @@ public struct BriefSource: Codable, Sendable, Equatable, Identifiable {
         if !address.contains("://") { address = "https://" + address }
         guard let url = URL(string: address), let host = WebLoader.host(url) else { throw FeedError.notSecure }
         let feed = try FeedParser.feed(in: try await load(url, .feed), limit: 1)
-        return BriefSource(name: feed.title.isEmpty ? host : String(feed.title.prefix(60)), url: url)
+        return BriefSource(name: feed.title.isEmpty ? host : feed.title.limited(to: 60), url: url)
     }
 }
 
@@ -115,11 +117,11 @@ public enum FeedParser {
 
         private func add(_ text: String) {
             if path == ["feed", "title"] || path.dropFirst() == ["channel", "title"], title.utf8.count < maxField {
-                title += text.prefix(maxField)
+                title += text.limited(to: maxField)
             }
             guard let itemDepth, path.count > itemDepth else { return }
             let field = path[itemDepth]
-            if fields[field, default: ""].utf8.count < maxField { fields[field, default: ""] += text.prefix(maxField) }
+            if fields[field, default: ""].utf8.count < maxField { fields[field, default: ""] += text.limited(to: maxField) }
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) { add(string) }
@@ -135,7 +137,7 @@ public enum FeedParser {
             let body = bodies.map(WebText.plain).first { !$0.isEmpty } ?? ""
             let link = (fields["link"]?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { URL(string: $0) }
             let date = ["pubDate", "published", "updated", "dc:date"].lazy.compactMap { self.fields[$0] }.compactMap(WebText.date).first
-            items.append(FeedItem(title: String(title.prefix(maxTitle)), text: body,
+            items.append(FeedItem(title: title.limited(to: maxTitle), text: body,
                                   link: link.flatMap { WebLoader.isPlain($0) ? $0 : nil }, date: date))
             if items.count == limit {
                 isFull = true

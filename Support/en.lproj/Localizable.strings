@@ -1,4 +1,5 @@
 "%@ has no news right now." = "%@ has no news right now.";
+"%lld official warnings are not shown here, because they are older than 3 days or there are too many. Check met.no and varsom.no." = "%lld official warnings are not shown here, because they are older than 3 days or there are too many. Check met.no and varsom.no.";
 "Action items" = "Action items";
 "Add" = "Add";
 "Added by you" = "Added by you";

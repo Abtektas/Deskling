@@ -13,7 +13,7 @@ struct ToolRunView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label {
-                Text(title).fontWeight(.medium)
+                title.fontWeight(.medium)
                 if run.status != .succeeded { Text(status).foregroundStyle(.secondary) }
             } icon: {
                 Image(systemName: symbol).foregroundStyle(run.status == .succeeded ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
@@ -31,14 +31,14 @@ struct ToolRunView: View {
         .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
     }
 
-    private var title: LocalizedStringKey {
+    private var title: Text {
         switch run.tool {
-        case "openApp": "Open an app"
-        case "findFiles": "Find files"
-        case "openFile": "Open a file"
-        case "systemStatus": "Check this Mac"
-        case "createReminder": "Create a reminder"
-        default: "\(run.tool)"
+        case "openApp": Text("Open an app")
+        case "findFiles": Text("Find files")
+        case "openFile": Text("Open a file")
+        case "systemStatus": Text("Check this Mac")
+        case "createReminder": Text("Create a reminder")
+        default: Text(verbatim: run.tool)
         }
     }
 

@@ -1,5 +1,10 @@
 import Foundation
 
+extension StringProtocol {
+    /// For text from strangers. One `Character` can hold any number of combining marks, so counting characters limits nothing.
+    func limited(to scalars: Int) -> String { String(String.UnicodeScalarView(unicodeScalars.prefix(scalars))) }
+}
+
 /// Turns downloaded text into plain text.
 enum WebText {
     static func decoded(_ data: Data) -> String? {
@@ -25,7 +30,7 @@ enum WebText {
             rest = rest[start.upperBound...]
             var fields: [String: String] = [:]
             // Reads attributes one by one, so ">" inside quotes does not end the tag.
-            var tag = rest.prefix(4_000)
+            var tag = rest.limited(to: 4_000)[...]
             while let match = tag.prefixMatch(of: #/[\s\/]*([a-zA-Z][\w:.-]*)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/#) {
                 fields[match.1.lowercased()] = String(match.2 ?? match.3 ?? match.4 ?? "")
                 tag = tag[match.range.upperBound...]
@@ -42,9 +47,9 @@ enum WebText {
         let letters = { (text: Substring) in text.lowercased().filter { $0.isLetter || $0.isNumber } }
         let lines = text.split(separator: "\n").filter { !letters($0).isEmpty && letters($0) != letters(title[...]) }
         let text = lines.joined(separator: "\n")
-        if text.count <= limit { return text.isEmpty ? nil : text }
-        let start = text.prefix(limit)
-        let cut = start.lastIndex(where: \.isWhitespace).map { start[..<$0] } ?? start
+        let start = text.limited(to: limit)
+        if start == text { return text.isEmpty ? nil : text }
+        let cut = start.lastIndex(where: \.isWhitespace).map { start[..<$0] } ?? start[...]
         return cut.trimmingCharacters(in: CharacterSet(charactersIn: ",;:–—- \n")) + "…"
     }
 
