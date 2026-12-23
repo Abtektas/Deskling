@@ -20,6 +20,7 @@ Tested only on an M4 Mac with macOS 27.3. Not tested on M1 or on macOS 26, where
 ## Build
 
 ```bash
+git clone <repository-url> && cd Deskling
 ./scripts/build-app.sh && open build/Deskling.app
 ```
 
@@ -69,14 +70,24 @@ Known weaknesses:
 - Apple's safety filter sometimes cuts off harmless answers, such as which cleaning products not to mix.
 - The first word takes about 0.2 to 2 seconds for short prompts, and about 10 seconds when the context window is full. The app replays only recent messages to stay fast, so it forgets the start of a long conversation.
 
-Run it yourself. The code category runs Python that the model wrote, after a basic check and with a time limit.
+## For developers
 
-```bash
-swift run -c release Probe --category tools
-```
-
-## Tests
+| Path | What it holds |
+|---|---|
+| `Sources/AssistantCore` | Chat engine, tools, confirmation, file search, history |
+| `Sources/App` | SwiftUI interface |
+| `Sources/Probe` | Command-line test of the real model |
+| `Sources/FakeMac` | Fake Mac actions for the probe and the unit tests |
+| `Tests` | Unit tests, which do not need the model |
+| `scripts/build-app.sh` | Builds and signs the app, and sets its name |
 
 ```bash
 swift test
+swift run -c release Probe --category tools
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add a tool and the safety rules it must follow.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,46 @@
+# Contributing
+
+## Setup
+
+You need Xcode 27 or later. To run the app or the probe you also need Apple Intelligence turned on, with its model downloaded.
+
+```bash
+git clone <repository-url>
+cd Deskling
+./scripts/build-app.sh && open build/Deskling.app
+```
+
+## Tests
+
+```bash
+swift test
+```
+
+The unit tests do not need the model and never create reminders or open files. CI runs them and builds the app.
+
+## Probe
+
+The probe sends real prompts to the on-device model, with fake Mac tools. CI cannot run it, so run it yourself when you change the instructions, a tool or its description, and put the result in your pull request.
+
+```bash
+swift run -c release Probe                    # everything, about 5 minutes
+swift run -c release Probe --category tools   # one category
+```
+
+Categories and prompts are in `Sources/Probe/Cases.swift`. The `code` category runs Python that the model wrote, after a basic check and with a time limit.
+
+## Adding a tool
+
+1. Add the action to `MacActions` in `ToolExecutor.swift`, then implement it in `SystemMacActions` and `FakeMacActions`.
+2. Add a method to `ToolExecutor` that calls the action through `run`.
+3. Add the `Tool` in `Tools.swift` and list it in `ToolExecutor.tools`. Keep the name and descriptions very short: they are sent with every message and share a window as small as 4,096 tokens.
+4. Add unit tests, and probe prompts that should and should not trigger the tool.
+
+## Safety rules for tools
+
+- Everything goes through `ToolExecutor`. It enforces confirmation, limits the output and records what ran. A tool must not reach the Mac any other way.
+- An action that opens content or creates or changes data must go through `confirmed`. The user has to see exactly what will happen before it does.
+- No tool may run shell commands or code, or delete, move or overwrite files.
+- Treat arguments from the model as untrusted input, and check them in code.
+- No network calls and no Private Cloud Compute.
+- Report failures and denied permissions in the tool's output, so the model cannot claim success.
