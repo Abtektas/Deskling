@@ -64,9 +64,14 @@ func longPrompt(fraction: Double) async throws -> String {
         if #available(macOS 26.4, *) { return try await model.tokenCount(for: Prompt(text)) }
         return ContextBudget.estimatedTokens(text)
     }
-    let target = Double(model.contextSize) * fraction
-    let perLine = Double(try await tokens(build(100))) / 101
-    return build(max(1, Int(target / perLine)))
+    // Lines grow with their number, so search for the size instead of extrapolating.
+    let target = Int(Double(model.contextSize) * fraction)
+    var low = 1, high = model.contextSize
+    while low < high {
+        let middle = (low + high + 1) / 2
+        if try await tokens(build(middle)) <= target { low = middle } else { high = middle - 1 }
+    }
+    return build(low)
 }
 
 @MainActor
