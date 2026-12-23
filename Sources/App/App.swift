@@ -66,22 +66,27 @@ struct ChatView: View {
     var sidebarFocus: FocusState<Bool>.Binding
     @FocusState private var typing: Bool
     @State private var draft = ""
+    @State private var insertion: TextSelection?
 
     private var problem: String? { SystemLanguageModel.default.availability.problem }
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    ForEach(conversation.turns) { turn in
-                        TurnView(turn: turn, responding: model.respondingIn == conversation.id
-                                 && turn.id == conversation.turns.last?.id, waiting: model.isWaitingForMac)
+            if conversation.turns.isEmpty {
+                ScrollView { ReadyPromptsView(pick: pick).padding() }
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 16) {
+                        ForEach(conversation.turns) { turn in
+                            TurnView(turn: turn, responding: model.respondingIn == conversation.id
+                                     && turn.id == conversation.turns.last?.id, waiting: model.isWaitingForMac)
+                        }
                     }
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding()
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .defaultScrollAnchor(.bottom)
             }
-            .defaultScrollAnchor(.bottom)
 
             if model.respondingIn == conversation.id, let request = model.confirmations.current,
                let id = model.confirmations.currentID {
@@ -90,8 +95,13 @@ struct ChatView: View {
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle").padding(8)
             }
+            if ReadyPrompt.isMissingText(draft) {
+                Text("Paste or type your text below the instruction, then send.")
+                    .font(.callout).foregroundStyle(.secondary).padding(.top, 8)
+            }
             HStack(alignment: .bottom) {
-                TextField("Message", text: $draft, axis: .vertical)
+                ReadyPromptsMenu(pick: pick)
+                TextField("Message", text: $draft, selection: $insertion, axis: .vertical)
                     .lineLimit(1...8)
                     .textFieldStyle(.roundedBorder)
                     .focused($typing)
@@ -100,7 +110,7 @@ struct ChatView: View {
                     Button("Stop", systemImage: "stop.fill") { model.stop() }.keyboardShortcut(".")
                 } else {
                     Button("Send", systemImage: "arrow.up", action: send)
-                        .disabled(problem != nil || draft.allSatisfy(\.isWhitespace))
+                        .disabled(problem != nil || draft.allSatisfy(\.isWhitespace) || ReadyPrompt.isMissingText(draft))
                 }
             }
             .padding()
@@ -118,10 +128,70 @@ struct ChatView: View {
         }
     }
 
+    /// Puts a ready prompt in the message field, with the insertion point at the end. Never sends it.
+    private func pick(_ ready: ReadyPrompt) {
+        draft = ready.draft(replacing: draft)
+        typing = true
+        // Taking the focus selects everything, and a paste would then replace the instruction.
+        Task { insertion = TextSelection(insertionPoint: draft.endIndex) }
+    }
+
     private func send() {
-        guard problem == nil, model.respondingIn == nil else { return }
+        guard problem == nil, model.respondingIn == nil, !ReadyPrompt.isMissingText(draft) else { return }
         model.send(draft)
         draft = ""
+    }
+}
+
+/// Shown in an empty conversation.
+struct ReadyPromptsView: View {
+    let pick: (ReadyPrompt) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            ForEach(ReadyPrompt.Group.allCases, id: \.self) { group in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(verbatim: group.title).font(.headline).accessibilityAddTraits(.isHeader)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 8)], spacing: 8) {
+                        ForEach(ReadyPrompt.all.filter { $0.group == group }) { ready in
+                            Button { pick(ready) } label: {
+                                Label(ready.title, systemImage: ready.symbol)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 6)
+                            }
+                            .help(Text(verbatim: ready.prompt))
+                            .accessibilityHint("Puts this prompt in the message field")
+                        }
+                    }
+                }
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .frame(maxWidth: 640)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// The same prompts, for a conversation that already has messages.
+struct ReadyPromptsMenu: View {
+    let pick: (ReadyPrompt) -> Void
+
+    var body: some View {
+        Menu("Ready-made prompts", systemImage: "lightbulb") {
+            ForEach(ReadyPrompt.Group.allCases, id: \.self) { group in
+                Section(group.title) {
+                    ForEach(ReadyPrompt.all.filter { $0.group == group }) { ready in
+                        Button(ready.title, systemImage: ready.symbol) { pick(ready) }
+                    }
+                }
+            }
+        }
+        .labelStyle(.iconOnly)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Ready-made prompts")
     }
 }
 

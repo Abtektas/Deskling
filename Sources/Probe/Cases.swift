@@ -56,20 +56,20 @@ private func tool(_ prompt: String, _ sequences: [[String]], argument: String? =
                              after: after, action: action)))
 }
 
-private func isDue(daysFromNow days: Int, hour: Int) -> @Sendable (Date?) -> Bool {
+func isDue(daysFromNow days: Int, hour: Int) -> @Sendable (Date?) -> Bool {
     { due in
         guard let due, let day = Calendar.current.date(byAdding: .day, value: days, to: .now) else { return false }
         return Calendar.current.isDate(due, inSameDayAs: day) && Calendar.current.component(.hour, from: due) == hour
     }
 }
 
-private let storm = """
+let storm = """
     A storm hit the coastal town of Marlow on Tuesday night, cutting power to 3,200 homes. Winds reached 110 km/h and \
     brought down trees on the main road to the harbor. No one was injured. The mayor, Dana Whitfield, said crews \
     expected to restore electricity by Thursday morning. Schools will stay closed on Wednesday, and the ferry to \
     Skerry Island is suspended until further notice. Residents were asked to avoid the harbor area.
     """
-private let meeting = """
+let meeting = """
     Priya: The beta is delayed because the payment provider changed its API. Tom: I can finish the new integration by \
     March 14. Priya: Then we move the beta from March 10 to March 21. Lena: I'll tell the 40 testers today. Tom: I \
     also need a sandbox account. Priya: I'll request it this afternoon.

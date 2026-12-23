@@ -1,3 +1,4 @@
+import AppKit
 @testable import AssistantCore
 import FakeMac
 import Foundation
@@ -438,6 +439,57 @@ private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
         _ = try await second.openFile(shown, inFinder: false, arguments: "{}")
         #expect(await mac.log == ["showInFinder \(cloudFile)", "openFile \(cloudFile)"])
         #expect(await later.requests == [.openFile(path: cloudFile)])
+    }
+}
+
+@Suite struct ReadyPromptTests {
+    private func prompt(_ id: String) throws -> ReadyPrompt { try #require(ReadyPrompt.all.first { $0.id == id }) }
+
+    @Test func everyPromptIsComplete() {
+        let all = ReadyPrompt.all
+        #expect(Set(all.map(\.id)).count == all.count)
+        #expect(Set(all.map(\.title)).count == all.count)
+        #expect(Set(all.map(\.prompt)).count == all.count)
+        #expect(ReadyPrompt.Group.allCases.allSatisfy { group in all.contains { $0.group == group } })
+        for ready in all {
+            #expect(!ready.id.isEmpty && !ready.title.isEmpty && ready.title.count <= 30, "\(ready.id)")
+            #expect(NSImage(systemSymbolName: ready.symbol, accessibilityDescription: nil) != nil, "\(ready.symbol)")
+            // The colon tells the user, and the model, that the text follows.
+            #expect(ready.prompt.hasSuffix(":") == ready.needsText, "\(ready.id)")
+        }
+    }
+
+    @Test func everyStringCanBeTranslated() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../Support/en.lproj/Localizable.strings")
+        let strings = try #require(NSDictionary(contentsOf: file.standardizedFileURL) as? [String: String])
+        for ready in ReadyPrompt.all {
+            for key in [ready.title, ready.prompt, ready.group.title] { #expect(strings[key] == key, "\(key)") }
+        }
+    }
+
+    @Test func pickingAPromptKeepsWhatWasTyped() throws {
+        let pdfs = try prompt("find-pdfs"), polite = try prompt("polite"), shorter = try prompt("shorten")
+        #expect(pdfs.draft(replacing: "") == pdfs.prompt)
+        #expect(polite.draft(replacing: " \n") == polite.prompt + "\n")
+        // Typed text becomes the text that the instruction is about.
+        #expect(polite.draft(replacing: "send it now\n\nBob") == polite.prompt + "\nsend it now\n\nBob")
+        #expect(pdfs.draft(replacing: "my own words") == "my own words\n" + pdfs.prompt)
+        // Changing the choice swaps the instruction and keeps the text.
+        #expect(shorter.draft(replacing: polite.draft(replacing: "send it now")) == shorter.prompt + "\nsend it now")
+        #expect(pdfs.draft(replacing: polite.draft(replacing: "")) == pdfs.prompt)
+        #expect(polite.draft(replacing: pdfs.prompt) == polite.prompt + "\n")
+        #expect(pdfs.draft(replacing: polite.draft(replacing: "send it now")).contains("send it now"))
+        // An edited Mac prompt is the user's own text.
+        #expect(polite.draft(replacing: pdfs.prompt + " From 2026").contains("From 2026"))
+    }
+
+    @Test func anInstructionAloneIsNotReadyToSend() throws {
+        let polite = try prompt("polite")
+        #expect(ReadyPrompt.isMissingText(polite.draft(replacing: "")))
+        #expect(!ReadyPrompt.isMissingText(polite.draft(replacing: "send it now")))
+        #expect(!ReadyPrompt.isMissingText(try prompt("find-pdfs").prompt))
+        #expect(!ReadyPrompt.isMissingText(""))
     }
 }
 

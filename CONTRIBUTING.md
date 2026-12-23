@@ -29,6 +29,10 @@ swift run -c release Probe --category tools   # one category
 
 Categories and prompts are in `Sources/Probe/Cases.swift`. The `code` category runs Python that the model wrote, after a basic check and with a time limit.
 
+## Adding a ready-made prompt
+
+Add it to `Sources/AssistantCore/ReadyPrompts.swift` and its strings to `Support/en.lproj/Localizable.strings`, then add sample inputs in `Sources/Probe/ReadyCases.swift`. Run the `ready-mac`, `ready-text` or `ready-pull` category with `--runs 5`, and leave the prompt out if the model is not reliable with it.
+
 ## Adding a tool
 
 1. Add the action to `MacActions` in `ToolExecutor.swift`, then implement it in `SystemMacActions` and `FakeMacActions`.

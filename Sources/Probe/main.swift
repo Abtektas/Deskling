@@ -151,7 +151,7 @@ func median(_ values: [Double]) -> Double? { values.isEmpty ? nil : values.sorte
 print("macOS \(ProcessInfo.processInfo.operatingSystemVersionString), SystemLanguageModel.default, context \(model.contextSize) tokens, \(runs) runs per prompt")
 
 var results: [(category: String, outcome: Outcome)] = []
-for item in cases where only == nil || item.category == only {
+for item in cases + readyCases where only == nil || item.category == only {
     for index in 1...runs {
         let (prompt, outcome) = await run(item.kind)
         results.append((item.category, outcome))

@@ -10,6 +10,8 @@ It chats, and it can use five tools on your Mac:
 - read battery, disk, memory and macOS version
 - create a reminder
 
+A new conversation starts with ready-made prompts for common tasks, which are also in the menu next to the message field. Picking one only fills in the field, so you can edit it or add your text before you send it.
+
 ## Requirements
 
 - A Mac with Apple silicon, macOS 26 or later, and Apple Intelligence turned on with its model downloaded
