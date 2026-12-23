@@ -26,6 +26,20 @@ public struct BriefSource: Codable, Sendable, Equatable, Identifiable {
         BriefSource("TV 2", "https://www.tv2.no/rss/nyheter"),
         BriefSource("VG", "https://www.vg.no/rss/feed"),
     ]
+    /// Official warnings that are in force or new. Shown first, whatever they say.
+    public static let warnings = [
+        BriefSource("MET Norway (weather warnings)", "https://api.met.no/weatherapi/metalerts/2.0/current.rss"),
+        BriefSource("Varsom (floods, landslides, avalanches, ice)", "https://www.varsom.no/nyheter/rss/"),
+    ]
+    public static let publicServices = [
+        BriefSource("DSB (civil protection)", "https://www.dsb.no/rss/rss-dsb---aktuelt/"),
+        BriefSource("FHI (public health)", "https://www.fhi.no/rss/nyheter/"),
+        BriefSource("Forbrukerrådet (consumers)", "https://www.forbrukerradet.no/feed/"),
+        BriefSource("Norges Bank", "https://www.norges-bank.no/RSS/Pressemeldinger---Norges-Bank/"),
+        BriefSource("Skatteetaten (tax)", "https://www.skatteetaten.no/rss/presse/pressemeldinger/"),
+        BriefSource("Statens vegvesen (roads)", "https://www.vegvesen.no/om-oss/presse/aktuelt/rss/"),
+    ]
+    public static let known = international + norwegian + warnings + publicServices
 
     /// Checks an address that the user typed, by reading the feed once.
     public static func adding(_ address: String, load: BriefMaker.Load) async throws -> BriefSource {

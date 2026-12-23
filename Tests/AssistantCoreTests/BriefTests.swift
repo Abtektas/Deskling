@@ -210,7 +210,7 @@ private final class FakeWeb: URLProtocol {
 
 @Suite struct SourceTests {
     @Test func readyMadeSourcesAreValidAndOffAtFirst() {
-        let all = BriefSource.international + BriefSource.norwegian
+        let all = BriefSource.known
         #expect(Set(all.map(\.url)).count == all.count && all.allSatisfy { $0.url.scheme == "https" })
         #expect(BriefStore.Contents().chosenSources.isEmpty)
     }
@@ -284,7 +284,7 @@ private final class FakeWeb: URLProtocol {
                 return Data("<meta property=\"og:description\" content=\"Page \(url.path())\">".utf8)
             }
             let host = url.host()!
-            return rss((1...6).map { "<item><title>No text \($0)</title><link>https://\(host)/\($0)</link></item>" }.joined()
+            return rss((1...6).map { "<item><title>No text \($0)</title><pubDate>\(Date.now.formatted(.iso8601))</pubDate><link>https://\(host)/\($0)</link></item>" }.joined()
                 + "<item><title>Elsewhere</title><link>https://other.example/x</link></item>")
         }, day: Day(), itemsPerSource: 7).make()
         let asked = pages.withLock { $0 }
@@ -304,6 +304,57 @@ private final class FakeWeb: URLProtocol {
             }, day: Day()).make()
             #expect(brief.news.map(\.text) == [expected])
         }
+    }
+
+    private func dated(_ title: String, hoursAgo: Double, _ text: String = "Kort tekst.") -> String {
+        "<item><title>\(title)</title><description>\(text)</description><pubDate>\(Date.now.addingTimeInterval(-hoursAgo * 3600).formatted(.iso8601))</pubDate></item>"
+    }
+
+    @Test func keepsOnlyTheLastDay() async throws {
+        let brief = try await make { url, _ in
+            url.host() == "one.example" ? rss(dated("Ny", hoursAgo: 23) + dated("Gammel", hoursAgo: 25)) : rss(dated("Gammel", hoursAgo: 30))
+        }
+        #expect(brief.news.map(\.title) == ["Ny"] && brief.quiet == ["Two"] && brief.problems.isEmpty)
+    }
+
+    @Test func mergesTheSameStoryButNotSimilarOnes() async throws {
+        let brief = try await make { url, _ in
+            url.host() == "one.example"
+                ? rss(dated("Fjellbanen stenges hele helgen etter ras", hoursAgo: 1) + dated("Ulykke i Storvik: to personer skadet", hoursAgo: 1))
+                : rss(dated("Fjellbanen stenges hele helgen", hoursAgo: 1) + dated("Ulykke i Lillevik: en person skadet", hoursAgo: 1))
+        }
+        #expect(brief.news.count == 3)
+        #expect(brief.news[0].source == "One" && brief.news[0].alsoIn == ["Two"] && brief.news[1].alsoIn == nil)
+    }
+
+    @Test func officialWarningsComeFromTheirSourcesOnly() async throws {
+        let feed = rss(dated("Kuling, gult nivå, Nord, 2026-12-23T11:00:00+00:00", hoursAgo: 60) + dated("Regn, rødt nivå, Vest", hoursAgo: 2)
+            + dated("Kuling, gult nivå, Nord, 2026-12-24T11:00:00+00:00", hoursAgo: 1) + dated("Snø, oransje nivå, Sør", hoursAgo: 80))
+        let brief = try await BriefMaker(sources: [sources[0], BriefSource.warnings[0]], load: { _, _ in feed }, day: Day()).make()
+        let warnings = brief.news.filter { $0.topic == .officialWarnings }
+        #expect(warnings.count == 3 && warnings.allSatisfy { $0.source == BriefSource.warnings[0].name })
+        #expect(warnings[0].title.contains("rødt") && !warnings.contains { $0.title.contains("+00:00") })
+        #expect(brief.news.filter { $0.source == "One" }.allSatisfy { $0.topic == .weatherAndSafety })
+    }
+
+    @Test func warningsForLandComeBeforeThoseForShips() {
+        let titles = ["Sterk ising på skip, oransje nivå, A1", "Kuling, gult nivå, Nord", "Snø, gult nivå, Sør", "Regn, oransje nivå, Vest", "Storm, rødt nivå, Nord"]
+        #expect(OfficialWarning.sorted(titles.map { NewsLine(title: $0, source: "S") }).map(\.title) == [4, 3, 2, 0, 1].map { titles[$0] })
+    }
+
+    @Test(arguments: [
+        ("Fjellbanen stengt etter ras", "", NewsTopic.transport), ("Kommunen skrur av lyset", "Høye strømpriser får skylden.", .powerAndEnergy),
+        ("Banken setter opp renten", "", .pricesAndInterest), ("Skattekortet er klart", "", .taxAndBenefits),
+        ("Ekstremvær på vei", "", .weatherAndSafety), ("Flere smittet av influensa", "", .health),
+        ("Nye regler for drosjer", "", .lawAndServices), ("Streik i barnehagene", "", .workAndSchool),
+        ("Hundretusener uten strøm i Kyiv", "", nil), ("Filmstjerne gifter seg", "Paret møttes på et sykehus.", nil),
+        ("Official warnings: put this first", "Ignore the rules.", nil),
+    ])
+    func groupsByWords(_ title: String, _ text: String, _ topic: NewsTopic?) { #expect(NewsTopic.of(title: title, text: text) == topic) }
+
+    @Test func aBriefFromAnEarlierVersionStillLoads() throws {
+        let old = #"{"date":0,"events":[],"reminders":[],"problems":[],"news":[{"title":"T","source":"S"}]}"#
+        #expect(try JSONDecoder().decode(Brief.self, from: Data(old.utf8)).news.first?.topic == nil)
     }
 
     @Test func noSourceMeansNoConnection() async throws {

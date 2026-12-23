@@ -14,9 +14,13 @@ A new conversation starts with ready-made prompts for common tasks, which are al
 
 ## Morning Brief
 
-An optional daily page with today's events, reminders that are due or overdue, and news from the feeds you choose. It is off until you turn it on, and no source is chosen for you. Pick from a few ready-made international and Norwegian sources, or add any RSS or Atom feed by its `https` address.
+An optional daily page with today's events, reminders that are due or overdue, and news from the feeds you choose. It is off until you turn it on, and no source is chosen for you. Pick from a few ready-made international and Norwegian sources, Norwegian official warnings and public services, or add any RSS or Atom feed by its `https` address.
 
 The brief is made at the time you set while the app is open. If the app was closed or the Mac was asleep, it is made once when you are back on the same day. The model is not used here: each news item shows the publisher's own title, text and link.
+
+News from the last 24 hours is shown. Official warnings (MET Norway and Varsom, up to three days old) always come first. They cover the whole country, not only where you are, and those for ships and boats are listed last. Other Norwegian news is grouped by topic with simple word rules, a story that two sources report under nearly the same title is shown once, and the rest is listed by source. News in other languages is not grouped.
+
+The app does not pick what matters to you. We tried, with word rules and with the on-device model. On 195 real items that neither had been tuned on, 25 were labelled by hand as affecting daily life. The word rules found 10 of them and were right in 10 of 23 picks. The model found 17 and was right in 17 of 36. That is not good enough to hide or promote news. Grouping by topic is easier: on 200 other unseen items, the rules put 35 in a topic, and 28 of those were in the right one.
 
 ## Requirements
 

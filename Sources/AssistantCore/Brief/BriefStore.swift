@@ -12,12 +12,11 @@ public struct BriefStore: Sendable {
         public init() {}
 
         public var chosenSources: [BriefSource] {
-            (BriefSource.international + BriefSource.norwegian + added).filter { chosen.contains($0.url) }
+            (BriefSource.known + added).filter { chosen.contains($0.url) }
         }
 
         public mutating func add(_ source: BriefSource) {
-            let known = BriefSource.international + BriefSource.norwegian + added
-            if !known.contains(where: { $0.url == source.url }) { added.append(source) }
+            if !(BriefSource.known + added).contains(where: { $0.url == source.url }) { added.append(source) }
             chosen.insert(source.url)
         }
 

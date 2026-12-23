@@ -35,7 +35,7 @@ Add it to `Sources/AssistantCore/ReadyPrompts.swift` and its strings to `Support
 
 ## Adding a news source
 
-Add it to `BriefSource` in `Sources/AssistantCore/Brief/Feed.swift`. Use a feed that the publisher offers to everyone, and leave it unticked. Use invented text in tests, never copied news.
+Add it to `BriefSource` in `Sources/AssistantCore/Brief/Feed.swift`. Use a feed address from the publisher's own pages, and leave it unticked. Only official warnings belong in `BriefSource.warnings`, because they are always shown first. The word rules for topics are in `NewsTopic.swift`. Use invented text in tests, never copied news.
 
 ## Adding a tool
 

@@ -7,6 +7,10 @@ public struct NewsLine: Codable, Sendable, Equatable {
     public var text: String?
     public var source: String
     public var link: URL?
+    /// Nil when no topic fits. Optional also so that a brief saved by an earlier version can still be read.
+    public var topic: NewsTopic?
+    /// Other sources with the same story.
+    public var alsoIn: [String]?
 }
 
 public struct Brief: Codable, Sendable, Equatable {
@@ -34,6 +38,8 @@ public struct Brief: Codable, Sendable, Equatable {
     public var news: [NewsLine] = []
     /// What could not be read, for the user.
     public var problems: [String] = []
+    /// Sources that were read and had nothing recent. Optional so that an older saved brief can still be read.
+    public var quiet: [String]?
 }
 
 /// Today's events and reminders. Their contents are only listed: neither the model nor the network sees them.
@@ -46,8 +52,13 @@ public protocol BriefDay: Sendable {
 public struct BriefMaker: Sendable {
     public typealias Load = @Sendable (URL, WebLoader.Kind) async throws -> Data
 
-    public static let itemsPerSource = 4
+    public static let itemsPerSource = 50
+    /// For items without a date, whose age is unknown.
+    static let undatedPerSource = 4
     static let maxPages = 10
+    static let newsAge: TimeInterval = 24 * 3600
+    /// A warning can be for the days after it was published.
+    static let warningAge: TimeInterval = 3 * 24 * 3600
 
     let sources: [BriefSource]
     let load: Load
@@ -71,21 +82,38 @@ public struct BriefMaker: Sendable {
         let feeds = await inParallel(sources) { try FeedParser.feed(in: try await load($0.url, .feed), limit: itemsPerSource).items }
         try Task.checkCancellation()
         var needPage: [(line: Int, link: URL, feed: URL)] = []
+        var stories: [(words: Set<String>, line: Int)] = []
         for (source, items) in zip(sources, feeds) {
             guard let items else {
                 brief.problems.append(String(localized: "Couldn't read \(source.name)."))
                 continue
             }
-            if items.isEmpty { brief.problems.append(String(localized: "\(source.name) has no news right now.")) }
-            for item in items {
+            let isWarning = BriefSource.warnings.contains(source)
+            if items.isEmpty && !isWarning { brief.problems.append(String(localized: "\(source.name) has no news right now.")) }
+            let recent = recent(items, at: now, age: isWarning ? Self.warningAge : Self.newsAge)
+            if recent.isEmpty && (isWarning || !items.isEmpty) { brief.quiet = (brief.quiet ?? []) + [source.name] }
+            for item in recent {
+                let words = SameStory.words(item.title)
+                // Warnings for two places can have nearly the same title, so they are never merged.
+                if !isWarning, let same = stories.first(where: { SameStory.matches($0.words, words) })?.line {
+                    let first = brief.news[same]
+                    if first.source != source.name, first.alsoIn?.contains(source.name) != true {
+                        brief.news[same].alsoIn = (first.alsoIn ?? []) + [source.name]
+                    }
+                    continue
+                }
                 let text = WebText.shown(item.text, title: item.title)
                 // Some publishers cut their own feed text, and the page has the whole sentence.
                 if text == nil || (text == item.text && item.text.hasSuffix("…")), let link = item.link, WebLoader.isSameSite(link, source.url) {
                     needPage.append((brief.news.count, link, source.url))
                 }
-                brief.news.append(NewsLine(title: item.title, text: text, source: source.name, link: item.link))
+                if !isWarning { stories.append((words, brief.news.count)) }
+                brief.news.append(NewsLine(title: isWarning ? OfficialWarning.localTimes(in: item.title) : item.title, text: text, source: source.name, link: item.link,
+                                           topic: isWarning ? .officialWarnings : NewsTopic.of(title: item.title, text: item.text)))
             }
         }
+        // Few pages are read, so the items that are shown open come first.
+        needPage = needPage.filter { brief.news[$0.line].topic != nil } + needPage.filter { brief.news[$0.line].topic == nil }
         let pages = needPage.prefix(Self.maxPages)
         let summaries = await inParallel(Array(pages)) { page in
             WebText.decoded(try await load(page.link, .page(of: page.feed))).flatMap(WebText.pageSummary)
@@ -97,7 +125,18 @@ public struct BriefMaker: Sendable {
                   line.text.map({ text.hasPrefix($0.dropLast()) }) ?? true else { continue }
             brief.news[page.line].text = text
         }
+        brief.news = OfficialWarning.sorted(brief.news.filter { $0.topic == .officialWarnings })
+            + brief.news.filter { $0.topic != .officialWarnings }
         return brief
+    }
+
+    private func recent(_ items: [FeedItem], at now: Date, age: TimeInterval) -> [FeedItem] {
+        var undated = 0
+        return items.filter { item in
+            if let date = item.date { return now.timeIntervalSince(date) < age }
+            undated += 1
+            return undated <= Self.undatedPerSource
+        }
     }
 
     /// Results in the order of the input, nil for each one that failed.

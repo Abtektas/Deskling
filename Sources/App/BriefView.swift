@@ -87,6 +87,8 @@ struct SourcesView: View {
                 }
                 Section("International") { ForEach(BriefSource.international, content: row) }
                 Section("Norwegian") { ForEach(BriefSource.norwegian, content: row) }
+                Section("Norwegian official warnings") { ForEach(BriefSource.warnings, content: row) }
+                Section("Norwegian public services") { ForEach(BriefSource.publicServices, content: row) }
             }
             .formStyle(.grouped)
             HStack {
@@ -143,20 +145,92 @@ struct BriefContent: View {
                     if reminder.isOverdue { Text("Overdue").foregroundStyle(.red) }
                 }
             }
-            header("News")
-            ForEach(Array(brief.news.enumerated()), id: \.offset) { _, line in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: line.title).bold()
-                    if let text = line.text { Text(verbatim: text) }
-                    Text(verbatim: line.source).font(.caption).foregroundStyle(.secondary)
-                    if let link = line.link { Text(verbatim: link.absoluteString).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                }
-            }
+            NewsSections(brief: brief)
         }
         .textSelection(.enabled)
     }
 
     private func header(_ title: LocalizedStringKey) -> some View {
         Text(title).font(.headline).padding(.top, 4).accessibilityAddTraits(.isHeader)
+    }
+}
+
+private struct NewsSections: View {
+    let brief: Brief
+    static let warningsShown = 3
+
+    var body: some View {
+        let warnings = brief.news.filter { $0.topic == .officialWarnings }
+        let others = brief.news.filter { $0.topic == nil }
+        if !warnings.isEmpty {
+            Text("Official warnings").font(.headline).padding(.top, 4).accessibilityAddTraits(.isHeader)
+            NewsLines(lines: Array(warnings.prefix(Self.warningsShown)))
+            if warnings.count > Self.warningsShown {
+                NewsGroup(title: Text("More warnings"), lines: Array(warnings.dropFirst(Self.warningsShown)), isOpen: false)
+            }
+        }
+        Text("News").font(.headline).padding(.top, 4).accessibilityAddTraits(.isHeader)
+        Text("Norwegian news is grouped by the words in it, and an item can be in the wrong group. The app doesn't judge what matters to you.")
+            .font(.callout).foregroundStyle(.secondary)
+        ForEach(NewsTopic.allCases.filter { $0 != .officialWarnings }, id: \.self) { topic in
+            let lines = brief.news.filter { $0.topic == topic }
+            if !lines.isEmpty { NewsGroup(title: Text(topic.title), lines: lines, isOpen: true) }
+        }
+        ForEach(others.map(\.source).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, id: \.self) { source in
+            NewsGroup(title: Text("Other news from \(source)"), lines: others.filter { $0.source == source }, isOpen: false)
+        }
+        if let quiet = brief.quiet, !quiet.isEmpty {
+            Text("Nothing new from: \(quiet.formatted())").font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct NewsGroup: View {
+    let title: Text
+    let lines: [NewsLine]
+    @State var isOpen: Bool
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $isOpen) {
+            NewsLines(lines: lines).padding(.top, 6).frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            HStack {
+                title.bold()
+                Text(lines.count, format: .number).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct NewsLines: View {
+    let lines: [NewsLine]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: line.title).bold()
+                    if let text = line.text { Text(verbatim: text) }
+                    Text(verbatim: ([line.source] + (line.alsoIn ?? [])).formatted(.list(type: .and))).font(.caption).foregroundStyle(.secondary)
+                    if let link = line.link { Text(verbatim: link.absoluteString).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                }
+            }
+        }
+    }
+}
+
+private extension NewsTopic {
+    var title: LocalizedStringKey {
+        switch self {
+        case .officialWarnings: "Official warnings"
+        case .weatherAndSafety: "Weather and safety"
+        case .transport: "Transport"
+        case .pricesAndInterest: "Prices and interest rates"
+        case .taxAndBenefits: "Tax and benefits"
+        case .powerAndEnergy: "Power and energy"
+        case .health: "Health"
+        case .lawAndServices: "Law and public services"
+        case .workAndSchool: "Work and school"
+        }
     }
 }
