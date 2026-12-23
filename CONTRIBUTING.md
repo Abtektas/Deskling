@@ -5,7 +5,7 @@
 You need Xcode 27 or later. To run the app or the probe you also need Apple Intelligence turned on, with its model downloaded.
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/Abtektas/Deskling
 cd Deskling
 ./scripts/build-app.sh && open build/Deskling.app
 ```

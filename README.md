@@ -20,7 +20,7 @@ Tested only on an M4 Mac with macOS 27.3. Not tested on M1 or on macOS 26, where
 ## Build
 
 ```bash
-git clone <repository-url> && cd Deskling
+git clone https://github.com/Abtektas/Deskling && cd Deskling
 ./scripts/build-app.sh && open build/Deskling.app
 ```
 
