@@ -70,10 +70,24 @@ enum OfficialWarning {
         return lines.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 
-    /// MET writes times such as 2026-01-31T11:00:00+00:00, which are hard to read and not in the user's time zone.
-    static func localTimes(in title: String) -> String {
-        title.replacing(#/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)/#) { match in
-            WebText.date(String(match.output)).map { $0.formatted(.dateTime.weekday().day().month().hour().minute()) } ?? String(match.output)
+    private static let months = ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"]
+
+    /// MET writes times such as 2026-01-31T11:00:00+00:00 or "31 januar 11:00 UTC", which are not in the user's time zone.
+    static func localTimes(in title: String, now: Date) -> String {
+        func shown(_ date: Date) -> String { date.formatted(.dateTime.weekday().day().month().hour().minute()) }
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = .gmt
+        return title.replacing(#/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)/#) { match in
+            WebText.date(String(match.output)).map(shown) ?? String(match.output)
+        }
+        .replacing(#/\b(\d{1,2})\.? (\p{L}+) (\d\d):(\d\d) UTC\b/#) { match in
+            guard let month = months.firstIndex(of: match.2.lowercased()) else { return String(match.0) }
+            // The year is not given. The nearest one is right, also around New Year.
+            let year = utc.component(.year, from: now)
+            let dates = (year - 1...year + 1).compactMap {
+                utc.date(from: DateComponents(year: $0, month: month + 1, day: Int(match.1), hour: Int(match.3), minute: Int(match.4)))
+            }
+            return dates.min { abs($0.timeIntervalSince(now)) < abs($1.timeIntervalSince(now)) }.map(shown) ?? String(match.0)
         }
     }
 }

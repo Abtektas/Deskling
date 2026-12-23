@@ -26,6 +26,9 @@ struct BriefView: View {
                     .help(runner.schedule.isOn ? "Make a new brief now" : "Turn the brief on in Settings first")
             }
             .padding()
+            if runner.timer.isWaitingForConnection {
+                Label("Today's brief is waiting for an internet connection.", systemImage: "wifi.exclamationmark").padding([.horizontal, .bottom])
+            }
             if let problem = runner.problem {
                 Label(problem, systemImage: "exclamationmark.triangle").padding([.horizontal, .bottom])
             }
@@ -58,7 +61,7 @@ struct BriefView: View {
     private var schedule: some View {
         Group {
             if runner.schedule.isOn {
-                Text("Every day at \(runner.schedule.timeToday, format: .dateTime.hour().minute()), while the app is open")
+                Text("Every day at \(runner.schedule.timeToday, format: .dateTime.hour().minute())")
             } else {
                 Text("The daily brief is off.")
             }
@@ -97,6 +100,7 @@ struct BriefSettingsView: View {
                 Section {
                     Toggle("Make a brief every day", isOn: isOn)
                     DatePicker("Time", selection: time, displayedComponents: .hourAndMinute)
+                    OpenAtLoginSwitch()
                     if runner.schedule.isOn && !runner.canNotify {
                         Label("Notifications are off for this app. You can allow them in System Settings > Notifications.",
                               systemImage: "bell.slash").foregroundStyle(.secondary)
@@ -107,7 +111,7 @@ struct BriefSettingsView: View {
                 } header: {
                     Text("Daily brief")
                 } footer: {
-                    Text("When this is on, the app connects to the news sources you chose, and sometimes to their article pages. Your events and reminders stay on this Mac. The app has to be open at that time.")
+                    Text("When this is on, the app connects to the news sources you chose, and sometimes to their article pages. Your events and reminders stay on this Mac. If the app is closed or the Mac is off at that time, the brief is made once when the app opens later that day.")
                         .foregroundStyle(.secondary)
                 }
                 Section("Added by you") {

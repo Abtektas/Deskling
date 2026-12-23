@@ -7,6 +7,8 @@ public struct BriefSchedule: Codable, Sendable, Equatable {
     public private(set) var minute = 0
     /// The last day with an automatic brief.
     private var handled: Date?
+    /// Where the user was then, so that travelling neither repeats nor skips a day. Optional for older saved files.
+    private var handledZone: String?
     /// A day whose time had already passed when the time was chosen.
     private var skipped: Date?
 
@@ -18,7 +20,17 @@ public struct BriefSchedule: Codable, Sendable, Equatable {
     }
 
     private func isDone(on day: Date, _ calendar: Calendar) -> Bool {
-        [handled, skipped].contains { $0.map { calendar.isDate($0, inSameDayAs: day) } ?? false }
+        if let skipped, calendar.isDate(skipped, inSameDayAs: day) { return true }
+        guard let handled else { return false }
+        var there = calendar
+        there.timeZone = handledZone.flatMap(TimeZone.init(identifier:)) ?? calendar.timeZone
+        var parts = there.dateComponents([.year, .month, .day], from: handled)
+        parts.hour = 12
+        guard let noon = calendar.date(from: parts),
+              let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: day), to: calendar.startOfDay(for: noon)).day
+        else { return false }
+        // After a flight west it can be the day before the one that was handled. More than that is a corrected clock.
+        return days == 0 || days == 1
     }
 
     /// True from the chosen time until midnight, unless today's brief was made. This is also the catch-up
@@ -36,7 +48,12 @@ public struct BriefSchedule: Codable, Sendable, Equatable {
     }
 
     /// Called before the brief is made, so a crash or a second check cannot make two.
-    public mutating func markHandled(at now: Date) { handled = now }
+    public mutating func markHandled(at now: Date, calendar: Calendar = .current) {
+        (handled, handledZone) = (now, calendar.timeZone.identifier)
+    }
+
+    /// For a brief that could not be made yet.
+    public mutating func unmarkHandled() { (handled, handledZone) = (nil, nil) }
 
     /// A time that has already passed starts tomorrow, not right after the click.
     public mutating func set(isOn: Bool, hour: Int, minute: Int, at now: Date, calendar: Calendar = .current) {

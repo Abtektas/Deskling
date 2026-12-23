@@ -2,10 +2,19 @@ import AssistantCore
 import FoundationModels
 import SwiftUI
 
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let brief = BriefRunner()
+
+    /// The daily brief needs the app to run, so then closing the windows does not quit it.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !brief.schedule.isOn }
+}
+
 @main
 struct AssistantApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = ChatModel()
-    @State private var brief = BriefRunner()
+    private var brief: BriefRunner { delegate.brief }
 
     var body: some Scene {
         Window(Text(verbatim: appName), id: "main") {

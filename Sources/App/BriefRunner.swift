@@ -6,7 +6,7 @@ import UserNotifications
 
 /// Makes the brief at the chosen time while the app runs, and once later the same day if that time was missed.
 @MainActor @Observable
-final class BriefRunner: NSObject, UNUserNotificationCenterDelegate {
+final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefWork {
     private(set) var contents: BriefStore.Contents
     private(set) var isRunning = false
     private(set) var problem: String?
@@ -15,11 +15,17 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate {
 
     @ObservationIgnored var openWindow: () -> Void = {}
     @ObservationIgnored private let store = BriefStore()
-    @ObservationIgnored private var timer: Task<Void, Never>?
+    let timer = BriefTimer()
     /// The brief being made, or the check of a new source. Both use the network, so turning the brief off stops them.
     @ObservationIgnored private var work: Task<Void, Never>?
 
-    var schedule: BriefSchedule { contents.schedule }
+    var schedule: BriefSchedule {
+        get { contents.schedule }
+        set {
+            contents.schedule = newValue
+            save()
+        }
+    }
 
     override init() {
         contents = store.load()
@@ -27,40 +33,30 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().delegate = self
         for (center, name) in [(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification),
                                (.default, .NSSystemClockDidChange), (.default, .NSSystemTimeZoneDidChange)] {
-            center.addObserver(self, selector: #selector(restart), name: name, object: nil)
+            center.addObserver(self, selector: #selector(recheck), name: name, object: nil)
         }
-        restart()
+        timer.start(self)
     }
 
-    /// Waits for the next brief. Started again after a change, a wake-up or a clock change.
-    @objc private func restart() {
-        timer?.cancel()
-        timer = Task { [weak self] in
-            while let self, !Task.isCancelled, let next = schedule.next(after: .now) {
-                if schedule.isDue(at: .now) {
-                    if isRunning {
-                        // A new source is being checked. The day's brief comes right after it.
-                        await work?.value
-                        try? await Task.sleep(for: .milliseconds(200))
-                        continue
-                    }
-                    contents.schedule.markHandled(at: .now)
-                    save()
-                    start(notifying: true)
-                } else {
-                    try? await Task.sleep(for: .seconds(max(next.timeIntervalSinceNow, 0.5)), tolerance: .seconds(1),
-                                          clock: .continuous)
-                }
-            }
-        }
+    @objc private func recheck() { timer.recheck() }
+
+    func waitForCurrentWork() async {
+        await work?.value
+        try? await Task.sleep(for: .milliseconds(200))
+    }
+
+    func makeDailyBrief(mustConnect: Bool) async -> Bool {
+        var isMade = true
+        start { isMade = await $0.run(notifying: true, mustConnect: mustConnect) }
+        await work?.value
+        return isMade
     }
 
     func set(isOn: Bool, hour: Int, minute: Int) {
         let wasOn = schedule.isOn
-        contents.schedule.set(isOn: isOn, hour: hour, minute: minute, at: .now)
-        save()
+        schedule.set(isOn: isOn, hour: hour, minute: minute, at: .now)
         if !isOn { work?.cancel() }
-        restart()
+        timer.recheck()
         guard isOn && !wasOn else { return }
         // Asked now, while the user is here. A brief itself never waits for a permission dialog.
         Task {
@@ -71,7 +67,8 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate {
 
     func runNow() {
         guard schedule.isOn else { return }
-        start(notifying: false)
+        // The day's own brief is still waiting for a connection. Another one would be the second of that day.
+        if schedule.isDue(at: .now) { timer.recheck() } else { start { _ = await $0.run(notifying: false, mustConnect: false) } }
     }
 
     func setChosen(_ source: BriefSource, _ isChosen: Bool) {
@@ -103,11 +100,11 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate {
         return failure
     }
 
-    private func start(notifying: Bool) {
+    private func start(_ make: @escaping (BriefRunner) async -> Void) {
         guard !isRunning else { return }
         isRunning = true
         work = Task {
-            await run(notifying: notifying)
+            await make(self)
             isRunning = false
         }
     }
@@ -122,11 +119,17 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate {
             .notice("notification status \(status.rawValue, privacy: .public), delivered \(dates, privacy: .public)")
     }
 
-    private func run(notifying: Bool) async {
-        guard let brief = try? await BriefMaker(sources: contents.chosenSources).make(), !Task.isCancelled else { return }
+    /// False when there was no connection. Being stopped by the user is not a reason to try again.
+    private func run(notifying: Bool, mustConnect: Bool) async -> Bool {
+        let brief: Brief
+        do { brief = try await BriefMaker(sources: contents.chosenSources).make(mustConnect: mustConnect) } catch {
+            return error as? FeedError != .noConnection
+        }
+        guard !Task.isCancelled else { return true }
         contents.latest = brief
         save()
         if notifying { await notify() }
+        return true
     }
 
     private func save() {

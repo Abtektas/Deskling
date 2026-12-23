@@ -16,7 +16,9 @@ A new conversation starts with ready-made prompts for common tasks, which are al
 
 An optional daily page with today's events, reminders that are due or overdue, and news from the feeds you choose. It is off until you turn it on, and no source is chosen for you. Pick from a few ready-made international and Norwegian sources, Norwegian official warnings and public services, or add any RSS or Atom feed by its `https` address.
 
-The brief is made at the time you set while the app is open. If the app was closed or the Mac was asleep, it is made once when you are back on the same day. The model is not used here: each news item shows the publisher's own title, text and link.
+The brief is made at the time you set. If the app was closed, or the Mac was off or asleep, it is made as soon as the app runs again on the same day, and never more than once a day. With no internet connection it tries again for about 19 minutes, and then makes the brief without news. While the brief is on, closing the windows does not quit the app.
+
+To get the brief without opening the app yourself, turn on "Open this app at login" in the brief's settings. It is off by default, and macOS lists it in System Settings > General > Login Items, where you can also turn it off. Keep the app in one place for this, for example with `./scripts/build-app.sh ~/Applications`. The model is not used here: each news item shows the publisher's own title, text and link.
 
 News from the last 24 hours is shown. Official warnings always come first: every current one from MET Norway, and those from Varsom that are up to three days old. If any are left out, because they are older or there are more than 200, the brief says how many. The most severe and those for land are kept first. The brief is made once a day, so a later warning is not in it: check met.no and varsom.no before a trip. They cover the whole country, not only where you are, and those for ships and boats are listed last. Other Norwegian news is grouped by topic with simple word rules, a story that two sources report under nearly the same title is usually shown once, and the rest is listed by source. News in other languages is not grouped.
 
@@ -31,7 +33,7 @@ Tested only on an M4 Mac with macOS 27.3, including the app's windows and permis
 
 - M1, and macOS 26, where the model's context window is 4,096 tokens instead of 8,192
 - VoiceOver, larger system text, and opening the ready-made prompts from the menu next to the message field
-- Morning Brief: the notification appearing on screen, opening the brief by clicking it, and waking from real sleep
+- Morning Brief: the notification appearing on screen, opening the brief by clicking it, waking from real sleep, and opening at a real login
 
 ## Build
 

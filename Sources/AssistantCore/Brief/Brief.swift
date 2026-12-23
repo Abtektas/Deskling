@@ -72,8 +72,9 @@ public struct BriefMaker: Sendable {
         (self.sources, self.load, self.day, self.itemsPerSource) = (sources, load, day, itemsPerSource)
     }
 
-    /// A part that fails is reported in the brief, and the rest is still made.
-    public func make(now: Date = .now) async throws -> Brief {
+    /// A part that fails is reported in the brief, and the rest is still made. With `mustConnect` it throws
+    /// `noConnection` instead when no source at all could be reached.
+    public func make(now: Date = .now, mustConnect: Bool = false) async throws -> Brief {
         var brief = Brief(date: now)
         if let events = await day.events(on: now) { brief.events = events } else {
             brief.problems.append(String(localized: "No access to Calendar. You can allow it in System Settings > Privacy & Security."))
@@ -81,8 +82,19 @@ public struct BriefMaker: Sendable {
         if let reminders = await day.reminders(on: now) { brief.reminders = reminders } else {
             brief.problems.append(String(localized: "No access to Reminders. You can allow it in System Settings > Privacy & Security."))
         }
-        let feeds = await inParallel(sources) { try FeedParser.feed(in: try await load($0.url, .feed), limit: BriefSource.warnings.contains($0) ? Self.warningsRead : itemsPerSource).items }
+        let results = await inParallel(sources) { source -> Result<[FeedItem], any Error> in
+            do {
+                let limit = BriefSource.warnings.contains(source) ? Self.warningsRead : itemsPerSource
+                return .success(try FeedParser.feed(in: try await load(source.url, .feed), limit: limit).items)
+            } catch { return .failure(error) }
+        }
         try Task.checkCancellation()
+        // The sign-in page of a public Wi-Fi can give every website a local address.
+        let isOffline = !results.isEmpty && results.allSatisfy {
+            if case .failure(let error)? = $0 { [.noConnection, .notPublic].contains(error as? FeedError) } else { false }
+        }
+        if mustConnect && isOffline { throw FeedError.noConnection }
+        let feeds = results.map { try? $0?.get() }
         var needPage: [(line: Int, link: URL, feed: URL)] = []
         var leftOut = 0
         var stories: [(words: Set<String>, line: Int)] = []
@@ -114,7 +126,7 @@ public struct BriefMaker: Sendable {
                     needPage.append((brief.news.count, link, source.url))
                 }
                 if !isWarning { stories.append((words, brief.news.count)) }
-                brief.news.append(NewsLine(title: isWarning ? OfficialWarning.localTimes(in: item.title) : item.title, text: text, source: source.name, link: item.link,
+                brief.news.append(NewsLine(title: isWarning ? OfficialWarning.localTimes(in: item.title, now: now) : item.title, text: text, source: source.name, link: item.link,
                                            topic: isWarning ? .officialWarnings : NewsTopic.of(title: item.title, text: item.text)))
             }
         }

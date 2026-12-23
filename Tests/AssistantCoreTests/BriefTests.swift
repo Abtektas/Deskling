@@ -471,6 +471,29 @@ private final class FakeWeb: URLProtocol {
         #expect(schedule.isDue(at: at(1, 16), calendar: calendar))
     }
 
+    @Test func travellingNeitherRepeatsNorSkipsADay() {
+        var schedule = schedule(setAt: at(1, 7))
+        schedule.markHandled(at: at(2, 8), calendar: calendar)
+        func away(_ zone: String) -> Calendar {
+            var away = calendar
+            away.timeZone = TimeZone(identifier: zone)!
+            return away
+        }
+        // 8:00 on the 2nd in Oslo is 23:00 on the 1st in Los Angeles.
+        let west = away("America/Los_Angeles"), east = away("Asia/Tokyo")
+        #expect(!schedule.isDue(at: at(2, 8, 30), calendar: west) && !schedule.isDue(at: at(2, 18), calendar: west))
+        #expect(schedule.isDue(at: at(3, 18), calendar: west))
+        #expect(!schedule.isDue(at: at(2, 9), calendar: east) && schedule.isDue(at: at(3, 2), calendar: east))
+        // A clock that was years ahead must not stop the brief until then.
+        schedule.markHandled(at: at(9, 8), calendar: calendar)
+        #expect(schedule.isDue(at: at(2, 9), calendar: calendar))
+    }
+
+    @Test func readsAScheduleSavedByAnEarlierVersion() throws {
+        let old = try JSONDecoder().decode(BriefSchedule.self, from: Data(#"{"isOn":true,"hour":8,"minute":0,"handled":0,"skipped":0}"#.utf8))
+        #expect(old.isOn && old.isDue(at: at(1, 9), calendar: calendar))
+    }
+
     @Test func survivesClockChangesAndRestart() throws {
         // Clocks go forward on 28 March 2027 at 2:00 in Oslo, so 2:30 does not exist.
         var schedule = BriefSchedule()
@@ -488,5 +511,133 @@ private final class FakeWeb: URLProtocol {
         #expect(!store.load().schedule.isDue(at: at(28, 5, month: 3), calendar: calendar))
         let mode = try FileManager.default.attributesOfItem(atPath: store.directory.path)[.posixPermissions]
         #expect(mode as? Int == 0o700)
+    }
+}
+
+/// Uses the current calendar, as the timer does.
+@MainActor @Suite struct BriefTimerTests {
+    private final class Clock: @unchecked Sendable {
+        var now: Date
+        var slept: [Duration] = []
+        init(_ now: Date) { self.now = now }
+    }
+
+    private final class Work: DailyBriefWork {
+        var schedule = BriefSchedule()
+        var isRunning = false
+        /// Attempts until the network is up.
+        var offline = 0
+        var made: [(at: Date, withNews: Bool)] = []
+        let clock: Clock
+        init(_ clock: Clock) { self.clock = clock }
+        func waitForCurrentWork() async { isRunning = false }
+        func makeDailyBrief(mustConnect: Bool) async -> Bool {
+            #expect(!schedule.isDue(at: clock.now), "A crash now must not make a second brief")
+            offline -= 1
+            if offline >= 0 && mustConnect { return false }
+            made.append((clock.now, offline < 0))
+            return true
+        }
+    }
+
+    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        Calendar.current.date(from: DateComponents(year: 2027, month: 6, day: day, hour: hour, minute: minute))!
+    }
+
+    private func make(openedAt now: Date) -> (Clock, Work, BriefTimer) {
+        let clock = Clock(now), work = Work(clock)
+        work.schedule.set(isOn: true, hour: 7, minute: 30, at: at(1, 6))
+        let timer = BriefTimer(now: { clock.now }, sleep: { time in
+            clock.slept.append(time)
+            clock.now += TimeInterval(time.components.seconds) + 1
+        })
+        // Without starting its loop, so that each step can be checked.
+        timer.attach(work)
+        return (clock, work, timer)
+    }
+
+    @Test func waitsForTheTimeThenMakesOne() async {
+        let (clock, work, timer) = make(openedAt: at(1, 7))
+        await timer.step()
+        #expect(work.made.isEmpty && clock.slept == [.seconds(1_800)])
+        for _ in 0..<3 { await timer.step() }
+        #expect(work.made.count == 2 && Calendar.current.isDate(work.made[1].at, inSameDayAs: at(2, 8)))
+    }
+
+    @Test func aMacThatWasOffForDaysMakesOnlyTodaysBrief() async {
+        let (clock, work, timer) = make(openedAt: at(5, 11))
+        await timer.step()
+        #expect(work.made.count == 1 && work.made[0].at == at(5, 11))
+        await timer.step()
+        #expect(work.made.count == 1 && clock.now >= at(6, 7, 30))
+    }
+
+    @Test func triesAgainUntilTheNetworkIsUp() async {
+        let (_, work, timer) = make(openedAt: at(1, 9))
+        work.offline = 3
+        await timer.step()
+        #expect(timer.isWaitingForConnection && work.made.isEmpty && work.schedule.isDue(at: at(1, 9)))
+        for _ in 0..<3 { await timer.step() }
+        #expect(!timer.isWaitingForConnection && work.made.count == 1 && work.made[0].withNews)
+        #expect(work.made[0].at.timeIntervalSince(at(1, 9)) < 70)
+    }
+
+    @Test func givesUpOnNewsAfterAWhile() async {
+        let (clock, work, timer) = make(openedAt: at(1, 9))
+        work.offline = 100
+        for _ in 0...BriefTimer.waits.count { await timer.step() }
+        #expect(work.made.count == 1 && !work.made[0].withNews && !timer.isWaitingForConnection)
+        #expect(clock.slept == BriefTimer.waits && !work.schedule.isDue(at: clock.now))
+    }
+
+    @Test func otherWorkComesFirstAndOffMeansOff() async {
+        let (_, work, timer) = make(openedAt: at(1, 9))
+        work.isRunning = true
+        await timer.step()
+        #expect(work.made.isEmpty)
+        work.schedule.set(isOn: false, hour: 7, minute: 30, at: at(1, 9))
+        await timer.step()
+        #expect(work.made.isEmpty)
+    }
+
+    @Test func aRecheckEndsTheWaitAtOnce() async {
+        let clock = Clock(at(1, 7)), work = Work(clock), timer = BriefTimer(now: { clock.now })
+        work.schedule.set(isOn: true, hour: 7, minute: 30, at: at(1, 6))
+        timer.start(work)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(work.made.isEmpty)
+        // As after a wake-up: time has passed while the timer slept.
+        clock.now = at(1, 10)
+        timer.recheck()
+        for _ in 0..<100 where work.made.isEmpty { try? await Task.sleep(for: .milliseconds(20)) }
+        #expect(work.made.count == 1)
+    }
+}
+
+@Suite struct ConnectionTests {
+    private struct Day: BriefDay {
+        func events(on day: Date) async -> [Brief.Event]? { [] }
+        func reminders(on day: Date) async -> [Brief.Reminder]? { [] }
+    }
+
+    @Test func onlyAMissingConnectionIsAReasonToWait() async throws {
+        let sources = Array(BriefSource.norwegian.prefix(2))
+        func maker(_ errors: [FeedError]) -> BriefMaker {
+            BriefMaker(sources: sources, load: { url, _ in throw errors[url == sources[0].url ? 0 : 1] }, day: Day())
+        }
+        for errors: [FeedError] in [[.noConnection, .noConnection], [.notPublic, .noConnection]] {
+            await #expect(throws: FeedError.noConnection) { try await maker(errors).make(mustConnect: true) }
+            #expect(try await maker(errors).make().problems.count == 2)
+        }
+        #expect(try await maker([.noConnection, .badStatus(500)]).make(mustConnect: true).problems.count == 2)
+        #expect(try await BriefMaker(sources: [], day: Day()).make(mustConnect: true).news.isEmpty)
+    }
+
+    @Test func warningTimesAreLocalInBothFormats() throws {
+        let now = try #require(WebText.date("2026-12-31T12:00:00Z")), later = try #require(WebText.date("2027-01-01T03:00:00Z"))
+        let shown = later.formatted(.dateTime.weekday().day().month().hour().minute())
+        #expect(OfficialWarning.localTimes(in: "Kuling, A5, 1 januar 03:00 UTC.", now: now) == "Kuling, A5, \(shown).")
+        #expect(OfficialWarning.localTimes(in: "Kuling, 2027-01-01T03:00:00+00:00", now: now) == "Kuling, \(shown)")
+        #expect(OfficialWarning.localTimes(in: "40 smarch 99:00 UTC", now: now) == "40 smarch 99:00 UTC")
     }
 }
