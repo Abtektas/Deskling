@@ -3,16 +3,16 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleExecutable</key><string>LocalAssistant</string>
-    <key>CFBundleIdentifier</key><string>local.LocalAssistant</string>
-    <key>CFBundleName</key><string>LocalAssistant</string>
+    <key>CFBundleExecutable</key><string>@APP_NAME@</string>
+    <key>CFBundleIdentifier</key><string>local.@APP_NAME@</string>
+    <key>CFBundleName</key><string>@APP_NAME@</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>26.0</string>
-    <key>NSDesktopFolderUsageDescription</key><string>LocalAssistant searches your Desktop when you ask it to find a file.</string>
-    <key>NSDocumentsFolderUsageDescription</key><string>LocalAssistant searches your Documents when you ask it to find a file.</string>
-    <key>NSDownloadsFolderUsageDescription</key><string>LocalAssistant searches your Downloads when you ask it to find a file.</string>
-    <key>NSRemindersFullAccessUsageDescription</key><string>LocalAssistant creates a reminder only after you confirm it.</string>
+    <key>NSDesktopFolderUsageDescription</key><string>@APP_NAME@ searches your Desktop when you ask it to find a file.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>@APP_NAME@ searches your Documents when you ask it to find a file.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>@APP_NAME@ searches your Downloads when you ask it to find a file.</string>
+    <key>NSRemindersFullAccessUsageDescription</key><string>@APP_NAME@ creates a reminder only after you confirm it.</string>
 </dict>
 </plist>

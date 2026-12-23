@@ -3,11 +3,11 @@ import FoundationModels
 import SwiftUI
 
 @main
-struct LocalAssistantApp: App {
+struct AssistantApp: App {
     @State private var model = ChatModel()
 
     var body: some Scene {
-        Window("LocalAssistant", id: "main") {
+        Window(Text(verbatim: appName), id: "main") {
             ContentView(model: model)
         }
         .defaultSize(width: 860, height: 600)

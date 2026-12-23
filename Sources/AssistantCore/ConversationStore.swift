@@ -1,5 +1,8 @@
 import Foundation
 
+/// Set once, in scripts/build-app.sh.
+public let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Assistant"
+
 /// Stores each conversation as one JSON file.
 public struct ConversationStore: Sendable {
     public let directory: URL
@@ -8,7 +11,7 @@ public struct ConversationStore: Sendable {
 
     public static var standard: ConversationStore {
         ConversationStore(directory: .applicationSupportDirectory
-            .appending(path: "LocalAssistant/Conversations", directoryHint: .isDirectory))
+            .appending(path: "\(appName)/Conversations", directoryHint: .isDirectory))
     }
 
     /// Newest first. An unreadable file is skipped and left on disk.
