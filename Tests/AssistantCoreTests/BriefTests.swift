@@ -677,8 +677,34 @@ private final class FakeWeb: URLProtocol {
     @Test func oneEventTakesOnePlaceAndWideCoverageComesFirst() {
         let all = brief([line("Broen over fjorden åpner", "A", .transport, hoursAgo: 0.5), line("Flyselskap kutter ruter", "A", .transport, hoursAgo: 2),
                          line("Flyselskap kutter mange avganger", "B", .transport, hoursAgo: 3), line("Derfor kutter flyselskapet", "C", .transport, hoursAgo: 4)])
-        let transport = BriefOverview(all).part(.topic(.transport))
+        let transport = BriefOverview(all).topics.first
         #expect(transport?.shown == [1, 0] && transport?.all.count == 4)
+    }
+
+    @Test func theScreenGetsEverythingReady() {
+        var all = brief([line("Broen er stengt", "A", .transport, hoursAgo: 2, alsoIn: ["B"]), line("Tall 5", "B"), line("Snow, yellow level, East", "MET", .officialWarnings),
+                         line("Gale Force, A5", "MET", .officialWarnings), line("Plain", "C")])
+        for index in 0...1 { all.news[index].isNorwegian = true }
+        all.news[0].english = TranslatedText(title: "The bridge is closed", text: nil)
+        all.news[1].english = TranslatedText(title: nil, text: nil)
+        let due = Brief.Reminder(title: "Water", due: all.date, isOverdue: false), late = Brief.Reminder(title: "Water", due: all.date, isOverdue: true)
+        all.events = [Brief.Event(title: "Visit", start: all.date, isAllDay: false), Brief.Event(title: "Day", start: all.date, isAllDay: true)]
+        all.reminders = [due, late, due]
+        all.problems = ["A could not be read."]
+        all.warningsLeftOut = 4
+        let screen = BriefScreen(all, language: .english)
+        #expect(screen.entries == [.init(kind: .at(all.date), title: "Visit"), .init(kind: .allDay, title: "Day"),
+                                   .init(kind: .reminder(isOverdue: false), title: "Water", count: 2), .init(kind: .reminder(isOverdue: true), title: "Water")])
+        #expect((screen.eventCount, screen.reminderCount, screen.storyCount) == (2, 3, 3))
+        #expect((screen.alertsOnLand, screen.alertsAtSea, screen.topAlert?.id, screen.allAlerts.map(\.id)) == (1, 1, 2, [2, 3]))
+        #expect(screen.problems == all.problems && screen.alertsLeftOut == 4 && screen.date == all.date)
+        let bridge = screen.all(.topic(.transport)).first
+        #expect(bridge?.shown.title == "The bridge is closed" && bridge?.original.title == "Broen er stengt")
+        #expect(bridge?.sources == ["A", "B"] && bridge?.age == "2 hours ago" && bridge?.translation == .translated)
+        // A translation that failed its check is never shown, and is marked.
+        #expect(screen.all(.latest).first { $0.id == 1 }.map { $0.shown.title == "Tall 5" && $0.translation == .missing } == true)
+        #expect(Set(screen.all(.latest).map(\.id)) == [0, 1, 4] && screen.all(.latest).count == 3 && screen.all(.severalSources).map(\.id) == [0])
+        #expect(BriefScreen(all, language: .original).all(.topic(.transport)).first?.shown.title == "Broen er stengt")
     }
 
     @Test func splitsTheTimesFromAWarning() throws {

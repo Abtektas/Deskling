@@ -85,8 +85,4 @@ public struct BriefOverview: Sendable, Equatable {
         let latest = general(.latest, newest, limit: 3)
         news = [several].compactMap(\.self) + chosen + [latest].compactMap(\.self)
     }
-
-    public func part(_ section: NewsSection) -> Part? {
-        ([warnings] + news + topics + sources).first { $0.section == section }
-    }
 }

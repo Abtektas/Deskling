@@ -2,7 +2,6 @@ import AssistantCore
 import SwiftUI
 import Translation
 
-
 struct BriefView: View {
     let runner: BriefRunner
     @State private var isShowingSettings = false
@@ -12,14 +11,14 @@ struct BriefView: View {
         NavigationStack(path: $path) {
             Group {
                 if let brief = runner.contents.latest {
-                    BriefPage(brief: brief, runner: runner)
+                    BriefPage(screen: BriefScreen(brief, language: runner.language), runner: runner)
                 } else {
                     BriefStart(isOn: runner.schedule.isOn) { isShowingSettings = true }
                 }
             }
             .navigationTitle("Morning Brief")
             .navigationDestination(for: NewsSection.self) { section in
-                if let brief = runner.contents.latest { SectionPage(brief: brief, section: section, language: runner.language) }
+                if let brief = runner.contents.latest { SectionPage(section: section, stories: BriefScreen(brief, language: runner.language).all(section)) }
             }
         }
         .toolbar {
