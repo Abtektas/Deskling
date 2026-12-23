@@ -43,7 +43,8 @@ public actor FakeMacActions: MacActions {
 
     public nonisolated func fileExists(_ path: String) -> Bool { Self.files.contains(path) }
 
-    public func openFile(_ path: String) { log.append("openFile \(path)") }
+    public func checkFile(_ path: String) -> CheckedFile { CheckedFile(path: path, version: "1") }
+    public func openFile(_ file: CheckedFile) { log.append("openFile \(file.path)") }
     public func showInFinder(_ path: String) { log.append("showInFinder \(path)") }
 
     public func systemStatus() -> String {

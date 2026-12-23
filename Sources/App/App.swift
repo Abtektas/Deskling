@@ -80,8 +80,9 @@ struct ChatView: View {
             }
             .defaultScrollAnchor(.bottom)
 
-            if model.respondingIn == conversation.id, let request = model.confirmations.current {
-                ConfirmationView(request: request) { model.confirmations.answer($0) }
+            if model.respondingIn == conversation.id, let request = model.confirmations.current,
+               let id = model.confirmations.currentID {
+                ConfirmationView(request: request) { model.confirmations.answer($0, for: id) }.id(id)
             }
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle").padding(8)
@@ -151,6 +152,8 @@ struct TurnView: View {
 struct ConfirmationView: View {
     let request: ConfirmationRequest
     let answer: (Bool) -> Void
+    /// A double-click on one request must not accept the next one, which appears in the same place.
+    @State private var isReady = false
 
     var body: some View {
         HStack {
@@ -158,17 +161,21 @@ struct ConfirmationView: View {
                 switch request {
                 case .openFile(let path):
                     Text("Open this file?").bold()
-                    Text(verbatim: path)
+                    Text(verbatim: path.showingHiddenCharacters)
                 case .createReminder(let title, let due):
                     Text("Create this reminder?").bold()
-                    Text(verbatim: title)
+                    Text(verbatim: title.showingHiddenCharacters)
                     if let due { Text(due, format: .dateTime) }
                 }
             }
             .textSelection(.enabled)
             Spacer()
             Button("Cancel") { answer(false) }
-            Button("Allow") { answer(true) }.buttonStyle(.borderedProminent)
+            Button("Allow") { answer(true) }.buttonStyle(.borderedProminent).disabled(!isReady)
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(0.7))
+            isReady = true
         }
         .padding()
         .background(.yellow.opacity(0.15))

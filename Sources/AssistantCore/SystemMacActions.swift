@@ -22,7 +22,7 @@ public struct SystemMacActions: MacActions {
         let matches = exact.isEmpty ? apps.filter { Self.names(of: $0).contains { $0.contains(wanted) } } : exact
         guard let app = matches.first else { throw MacActionError.notFound("an app named \(name)") }
         guard exact.count > 0 || matches.count == 1 else {
-            let options = matches.prefix(5).map { $0.deletingPathExtension().lastPathComponent }
+            let options = matches.prefix(5).map { $0.deletingPathExtension().lastPathComponent.showingHiddenCharacters }
             throw MacActionError.notAllowed("several apps match: \(options.joined(separator: ", "))")
         }
         try await NSWorkspace.shared.openApplication(at: app, configuration: .init())
@@ -94,25 +94,63 @@ public struct SystemMacActions: MacActions {
 
     public func fileExists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
 
-    public func openFile(_ path: String) async throws {
-        let url = URL(filePath: path).resolvingSymlinksInPath()
-        guard !Self.canRunCode(url) else {
-            throw MacActionError.notAllowed("this kind of file can run code, so it can only be shown in Finder")
+    public func checkFile(_ path: String) throws -> CheckedFile {
+        guard let resolved = realpath(path, nil) else { throw MacActionError.notFound(path) }
+        defer { free(resolved) }
+        let real = String(cString: resolved)
+        var info = stat()
+        guard lstat(real, &info) == 0 else { throw MacActionError.notFound(path) }
+        guard Self.isSafeToOpen(URL(filePath: real)) else {
+            throw MacActionError.notAllowed("only documents, media and folders can be opened, "
+                + "because other files can run code. This one can be shown in Finder")
         }
-        try await NSWorkspace.shared.open(url, configuration: .init())
+        // The modification time can be set back by anyone. The change time cannot.
+        let times = [info.st_mtimespec, info.st_ctimespec].map { "\($0.tv_sec).\($0.tv_nsec)" }
+        return CheckedFile(path: real, version: "\(info.st_dev) \(info.st_ino) \(info.st_size) \(times)")
     }
 
-    /// Opening a script, an app or an installer would run it, which would amount to a shell tool.
-    static func canRunCode(_ url: URL) -> Bool {
-        let values = try? url.resourceValues(forKeys: [.contentTypeKey, .isDirectoryKey, .isExecutableKey])
-        if values?.isDirectory != true && values?.isExecutable == true { return true }
-        let risky: Set<String> = ["app", "command", "tool", "terminal", "sh", "zsh", "bash", "pkg", "mpkg", "dmg",
-                                  "workflow", "action", "shortcut", "scpt", "scptd", "applescript", "jar",
-                                  "mobileconfig", "prefpane", "inetloc", "fileloc", "webloc", "url"]
-        if risky.contains(url.pathExtension.lowercased()) { return true }
-        guard let type = values?.contentType else { return false }
-        return [.executable, .script, .application, .bundle].contains { type.conforms(to: $0) }
+    public func openFile(_ file: CheckedFile) async throws {
+        guard try checkFile(file.path) == file else {
+            throw MacActionError.notAllowed("the file changed after it was checked, so it was not opened")
+        }
+        let url = URL(filePath: file.path)
+        // A file can name its own app in an extended attribute, so the app is chosen by type.
+        guard let type = try url.resourceValues(forKeys: [.contentTypeKey]).contentType,
+              let app = NSWorkspace.shared.urlForApplication(toOpen: type) else {
+            throw MacActionError.notFound("an app for this kind of file")
+        }
+        try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: .init())
     }
+
+    /// Opening a script, an app, a link file or an installer could run something, which would amount to
+    /// a shell tool. New kinds of such files keep appearing, so only known harmless types are accepted.
+    static func isSafeToOpen(_ url: URL) -> Bool {
+        let keys: Set<URLResourceKey> = [.contentTypeKey, .isDirectoryKey, .isExecutableKey, .isAliasFileKey]
+        guard let values = try? url.resourceValues(forKeys: keys), let type = values.contentType,
+              values.isAliasFile != true else { return false }
+        if values.isDirectory == true {
+            if type == .folder || type == .volume { return true }
+        } else if values.isExecutable == true {
+            return false
+        }
+        // Both have to match: the name, because apps can declare any type for an extension, and the type,
+        // because it decides which app opens the file.
+        guard openableExtensions.contains(url.pathExtension.lowercased()) else { return false }
+        func isAny(of types: [UTType]) -> Bool { types.contains { type.conforms(to: $0) } }
+        return isAny(of: [.pdf, .image, .audio, .movie, .plainText, .rtf, .rtfd, .json, .epub,
+                          .spreadsheet, .presentation, .compositeContent])
+            && !isAny(of: [.script, .sourceCode, .executable, .application, .bundle])
+    }
+
+    /// Left out on purpose: source code (Xcode evaluates Package.swift when it opens one), web pages and SVG
+    /// (scripts), playlists and Excel query files (network), and Office files with macros.
+    private static let openableExtensions: Set<String> = [
+        "pdf", "txt", "text", "md", "markdown", "log", "csv", "tsv", "json", "rtf", "rtfd", "epub",
+        "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "pages", "numbers", "key",
+        "png", "jpg", "jpeg", "heic", "heif", "webp", "gif", "tif", "tiff", "bmp", "psd", "dng",
+        "mp3", "m4a", "m4b", "aac", "wav", "aif", "aiff", "flac",
+        "mp4", "m4v", "mov", "avi", "mkv", "webm", "mpg", "mpeg",
+    ]
 
     @MainActor
     public func showInFinder(_ path: String) async throws {

@@ -80,7 +80,7 @@ public struct FileQuery: Sendable, Equatable {
     }
 
     var summary: String {
-        [words.isEmpty ? nil : "name \"\(words.joined(separator: " "))\"", kind.map { "type \($0.rawValue)" }]
+        [words.isEmpty ? nil : "name \"\(words.joined(separator: " ").showingHiddenCharacters)\"", kind.map { "type \($0.rawValue)" }]
             .compactMap(\.self).joined(separator: ", ")
     }
 }
@@ -99,6 +99,23 @@ public struct FileSearchResult: Sendable, Equatable {
     }
 }
 
+extension String {
+    /// Line breaks, text-direction marks and invisible characters as codes. In a file name they could fake
+    /// extra lines of tool output, or make "fdp.command" read as "command.pdf".
+    public var showingHiddenCharacters: String {
+        unicodeScalars.reduce(into: "") { result, scalar in
+            // Joiners are part of emoji and of some scripts.
+            let isJoiner = scalar == "\u{200C}" || scalar == "\u{200D}"
+            let hidden: Set<Unicode.GeneralCategory> = [.control, .format, .lineSeparator, .paragraphSeparator]
+            if hidden.contains(scalar.properties.generalCategory) && !isJoiner {
+                result += "<U+" + String(scalar.value, radix: 16, uppercase: true) + ">"
+            } else {
+                result.unicodeScalars.append(scalar)
+            }
+        }
+    }
+}
+
 /// Short locations for the chat and the model, which can be turned back into real paths in a later turn.
 struct FileLocation {
     private static let iCloudName = "iCloud Drive"
@@ -107,6 +124,7 @@ struct FileLocation {
     private var iCloud: String { "\(home)/\(FileRanking.iCloudDrive)" }
 
     func display(_ path: String) -> String {
+        let path = path.showingHiddenCharacters
         if path.hasPrefix(iCloud + "/") { return Self.iCloudName + path.dropFirst(iCloud.count) }
         return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
     }

@@ -25,6 +25,8 @@ public struct ConversationStore: Sendable {
 
     public func save(_ conversation: Conversation) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Private to the user. Set on every save, so folders from older versions are fixed too.
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         try JSONEncoder().encode(conversation).write(to: url(for: conversation.id), options: .atomic)
     }
 

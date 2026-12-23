@@ -9,6 +9,7 @@ public final class ConfirmationQueue {
     public init() {}
 
     public var current: ConfirmationRequest? { waiting.first?.request }
+    public var currentID: UUID? { waiting.first?.id }
 
     /// Suspends until the user answers. Cancelling the task counts as a no.
     public func ask(_ request: ConfirmationRequest) async -> Bool {
@@ -23,10 +24,8 @@ public final class ConfirmationQueue {
         }
     }
 
-    public func answer(_ accepted: Bool) {
-        guard let id = waiting.first?.id else { return }
-        finish(id, with: accepted)
-    }
+    /// Answers the request the user saw. A late click never reaches the next one.
+    public func answer(_ accepted: Bool, for id: UUID) { finish(id, with: accepted) }
 
     private func finish(_ id: UUID, with accepted: Bool) {
         guard let index = waiting.firstIndex(where: { $0.id == id }) else { return }

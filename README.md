@@ -37,13 +37,16 @@ macOS asks for each one the first time it is needed.
 
 ## Privacy
 
-The app makes no network calls and has no analytics. Prompts and replies are processed by the on-device model, never by Private Cloud Compute. Conversations are stored as plain JSON files in `~/Library/Application Support/Deskling`. Reminders go to your default list, which iCloud may sync.
+The app makes no network calls and has no analytics. Prompts and replies are processed by the on-device model, never by Private Cloud Compute. Conversations, including the file names that searches found, are stored unencrypted as JSON files in `~/Library/Application Support/Deskling`. Reminders go to your default list, which iCloud may sync.
 
 ## Safety
 
 - Opening a file and creating a reminder need your click in the app. The code enforces this, not the prompt.
+- Opening an installed app, searching files, showing a file in Finder and reading the system status run without a click.
 - There is no shell tool, and no tool that deletes, moves or overwrites files.
-- Scripts, apps, installers and other files that can run code are never opened, only shown in Finder.
+- Only common documents, media and folders are opened as files. Scripts, source code, link files, aliases, installers, web pages and unknown types are only shown in Finder.
+- A document is opened by its usual app. A flaw in that app, or a macro in an old Office file, is outside what this app can check.
+- Links in replies are shown as text and cannot be clicked.
 - The chat shows each tool that ran and its real result.
 
 ## What the model is good and bad at

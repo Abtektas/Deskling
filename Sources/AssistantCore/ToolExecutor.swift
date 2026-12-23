@@ -6,6 +6,18 @@ public struct FoundFile: Sendable, Equatable {
     var name: String { (path as NSString).lastPathComponent }
 }
 
+/// A file that passed the safety check, as it was at that moment. The path has no symbolic links left.
+public struct CheckedFile: Sendable, Equatable {
+    public let path: String
+    /// Changes when the file is replaced or edited.
+    let version: String
+
+    public init(path: String, version: String) {
+        self.path = path
+        self.version = version
+    }
+}
+
 /// What the tools can do to the Mac. The probe and the tests use a fake.
 public protocol MacActions: Sendable {
     /// The user's home folder.
@@ -14,7 +26,10 @@ public protocol MacActions: Sendable {
     func openApp(named name: String) async throws -> String
     func findFiles(_ query: FileQuery, limit: Int) async throws -> FileSearchResult
     func fileExists(_ path: String) -> Bool
-    func openFile(_ path: String) async throws
+    /// Finds out what opening the path would really open, and throws if that is not safe.
+    func checkFile(_ path: String) async throws -> CheckedFile
+    /// Opens the file only if it is still the one that was checked.
+    func openFile(_ file: CheckedFile) async throws
     func showInFinder(_ path: String) async throws
     func systemStatus() async throws -> String
     func createReminder(title: String, due: Date?) async throws
@@ -26,7 +41,7 @@ public enum MacActionError: Error, Equatable {
 
     var explanation: String {
         switch self {
-        case .notFound(let what): "Not found: \(what)"
+        case .notFound(let what): "Not found: \(what.showingHiddenCharacters)"
         case .notAllowed(let why): "Not allowed: \(why)"
         }
     }
@@ -45,6 +60,7 @@ public actor ToolExecutor {
     public typealias Record = @Sendable (ToolRun) async -> Void
 
     static let maxFiles = 10
+    static let maxTitle = 300
     /// Sent to the model after a file list, which the chat already shows. Not part of the recorded output.
     static let listNote = "\nThe user already sees this list. Reply with one short sentence and do not repeat it."
 
@@ -79,7 +95,7 @@ public actor ToolExecutor {
         } catch is Declined {
             result = ("The user declined. Nothing was done.", .declined)
         } catch {
-            let reason = (error as? MacActionError)?.explanation ?? error.localizedDescription
+            let reason = (error as? MacActionError)?.explanation ?? error.localizedDescription.showingHiddenCharacters
             result = ("Failed. \(reason)", .failed)
         }
         let output = ContextBudget.truncated(result.0)
@@ -88,7 +104,7 @@ public actor ToolExecutor {
     }
 
     func openApp(name: String, arguments: String) async throws -> String {
-        try await run("openApp", arguments) { "Opened \(try await actions.openApp(named: name))." }
+        try await run("openApp", arguments) { "Opened \(try await actions.openApp(named: name).showingHiddenCharacters)." }
     }
 
     func findFiles(name: String?, kind: FileKind?, arguments: String) async throws -> String {
@@ -125,8 +141,9 @@ public actor ToolExecutor {
                 try await actions.showInFinder(path)
                 return "Shown in Finder: \(location.display(path))"
             }
-            try await confirmed(.openFile(path: path)) { try await actions.openFile(path) }
-            return "Opened \(location.display(path))"
+            let file = try await actions.checkFile(path)
+            try await confirmed(.openFile(path: file.path)) { try await actions.openFile(file) }
+            return "Opened \(location.display(file.path))"
         }
     }
 
@@ -138,22 +155,32 @@ public actor ToolExecutor {
         try await run("createReminder", arguments) {
             let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { throw MacActionError.notAllowed("the title is empty") }
+            // The user has to be able to read all of it before accepting.
+            guard title.count <= Self.maxTitle else { throw MacActionError.notAllowed("the title is too long") }
             let date = try Self.parseDue(due)
             try await confirmed(.createReminder(title: title, due: date)) {
                 try await actions.createReminder(title: title, due: date)
             }
             let when = date.map { " for \($0.formatted(date: .abbreviated, time: .shortened))" } ?? ""
-            return "Reminder created: \(title)\(when)"
+            return "Reminder created: \(title.showingHiddenCharacters)\(when)"
         }
     }
 
     /// Accepts a path, a file name from the last search, or a name that matches exactly one file.
     private func resolve(_ file: String) async throws -> String {
+        // The model only sees locations with hidden characters spelled out, so the list keeps the real paths.
+        let listed = lastResults.filter { location.display($0.path) == file }
+        if listed.count == 1 { return listed[0].path }
         if let path = location.path(file) {
-            guard actions.fileExists(path) else { throw MacActionError.notFound(file) }
-            return path
+            if actions.fileExists(path) { return path }
+            guard !file.contains("<U+") else {
+                throw MacActionError.notAllowed("the name has hidden characters, so search for the file again first")
+            }
+            throw MacActionError.notFound(file)
         }
-        let known = lastResults.filter { $0.name.caseInsensitiveCompare(file) == .orderedSame }
+        let known = lastResults.filter {
+            [$0.name, $0.name.showingHiddenCharacters].contains { $0.caseInsensitiveCompare(file) == .orderedSame }
+        }
         if known.count == 1 { return known[0].path }
         guard let query = FileQuery(name: file, kind: nil) else { throw MacActionError.notFound(file) }
         let found = try await actions.findFiles(query, limit: Self.maxFiles).files
