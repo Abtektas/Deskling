@@ -21,6 +21,7 @@ public struct BriefOverview: Sendable, Equatable {
 
     public private(set) var warnings = Part(section: .warnings, shown: [], all: [])
     public private(set) var warningsOnLand = 0
+    public private(set) var warningsAtSea = 0
     public private(set) var news: [Part] = []
     /// Every news line is in one of these, whatever the first screen shows.
     public private(set) var sources: [Part] = []
@@ -32,9 +33,10 @@ public struct BriefOverview: Sendable, Equatable {
     public init(_ brief: Brief) {
         let lines = brief.news
         let warningLines = lines.indices.filter { lines[$0].topic == .officialWarnings }
-        let onLand = warningLines.filter { !OfficialWarning.isAtSea(lines[$0].title) }
-        warningsOnLand = onLand.count
-        warnings.all = onLand + warningLines.filter { OfficialWarning.isAtSea(lines[$0].title) }
+        let inForce = warningLines.filter { !OfficialWarning.isCancelled(lines[$0].title) }
+        let onLand = inForce.filter { !OfficialWarning.isAtSea(lines[$0].title) }, atSea = inForce.filter { OfficialWarning.isAtSea(lines[$0].title) }
+        (warningsOnLand, warningsAtSea) = (onLand.count, atSea.count)
+        warnings.all = onLand + atSea + warningLines.filter { OfficialWarning.isCancelled(lines[$0].title) }
         warnings.shown = Array(onLand.prefix(Self.warningsShown))
 
         func rank(_ indices: [Int]) -> [Int] {

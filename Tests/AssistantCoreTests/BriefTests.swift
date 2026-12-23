@@ -639,6 +639,8 @@ private final class FakeWeb: URLProtocol {
         let shown = later.formatted(.dateTime.weekday().day().month().hour().minute())
         #expect(OfficialWarning.localTimes(in: "Kuling, A5, 1 januar 03:00 UTC.", now: now) == "Kuling, A5, \(shown).")
         #expect(OfficialWarning.localTimes(in: "Kuling, 2027-01-01T03:00:00+00:00", now: now) == "Kuling, \(shown)")
+        #expect(OfficialWarning.localTimes(in: "From 1 January 03:00 UTC to 03:00 UTC, at 05:00", now: now) == "From \(shown) to \(shown), at 05:00")
+        #expect(OfficialWarning.localTimes(in: "At 03:00 UTC", now: now) == "At 03:00 UTC")
         #expect(OfficialWarning.localTimes(in: "40 smarch 99:00 UTC", now: now) == "40 smarch 99:00 UTC")
     }
 }
@@ -668,11 +670,13 @@ private final class FakeWeb: URLProtocol {
         // Every line can be reached from the first screen.
         #expect(Set(overview.warnings.all + overview.sources.flatMap(\.all)) == Set(all.news.indices))
         #expect(BriefOverview(brief([])).shown.isEmpty)
+        let cancelled = BriefOverview(brief(["Cancelled Gale Force, Forties", "Avlyst regn, gult nivå, Vest", "Snow, yellow level, East"].map { line($0, "MET", .officialWarnings) }))
+        #expect(cancelled.warnings.shown == [2] && cancelled.warnings.all.count == 3 && cancelled.warningsAtSea == 0)
     }
 
     @Test func oneEventTakesOnePlaceAndWideCoverageComesFirst() {
-        let all = brief([line("Broen over fjorden åpner", "A", .transport, hoursAgo: 0.5), line("Flyselskap kutter ruter", "A", .transport),
-                         line("Flyselskap kutter mange avganger", "B", .transport), line("Derfor kutter flyselskapet", "C", .transport)])
+        let all = brief([line("Broen over fjorden åpner", "A", .transport, hoursAgo: 0.5), line("Flyselskap kutter ruter", "A", .transport, hoursAgo: 2),
+                         line("Flyselskap kutter mange avganger", "B", .transport, hoursAgo: 3), line("Derfor kutter flyselskapet", "C", .transport, hoursAgo: 4)])
         let transport = BriefOverview(all).part(.topic(.transport))
         #expect(transport?.shown == [1, 0] && transport?.all.count == 4)
     }
@@ -685,8 +689,10 @@ private final class FakeWeb: URLProtocol {
             #expect(parts.title == "Gale Force, A5")
             #expect(parts.text == "\(shown("2026-12-24T00:00:00Z")) to \(shown("2026-12-24T03:00:00Z")). Update.")
         }
+        let third = OfficialWarning.withoutTimes("Gale, yellow level, Nord - Vest, 2026-12-24T00:00:00+00:00, 2026-12-24T03:00:00+00:00", text: nil, now: now)
+        #expect(third == ("Gale, yellow level, Nord - Vest", "\(shown("2026-12-24T00:00:00Z")) – \(shown("2026-12-24T03:00:00Z"))"))
         #expect(OfficialWarning.withoutTimes("Svekket is i jula 2026", text: nil, now: now) == ("Svekket is i jula 2026", nil))
-        for (title, sea) in [("Kuling, Fisker", true), ("Severe icing on ships, orange level, LiD", true), ("Heavy snow, orange level, Vestland", false), ("Regn, B 2", false)] {
+        for (title, sea) in [("Kuling, Fisker", true), ("Storm, Aust-Tampen", true), ("Storm, rødt nivå, Vestland", false), ("Kansellert Kuling, Fladen", true), ("Severe icing on ships, orange level, LiD", true), ("Heavy snow, orange level, Vestland", false), ("Regn, B 2", false)] {
             #expect(OfficialWarning.isAtSea(title) == sea, "\(title)")
         }
     }

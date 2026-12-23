@@ -56,6 +56,7 @@ enum OfficialWarning {
     /// Red, then warnings for land, then those for ships and boats, each with orange first. Otherwise in the publisher's order.
     static func sorted(_ lines: [NewsLine]) -> [NewsLine] {
         func rank(_ line: NewsLine) -> Int {
+            if isCancelled(line.title) { return 5 }
             let title = line.title.lowercased()
             if title.contains(#/\brødt|\braudt|\bred level/#) { return 0 }
             return (isAtSea(line.title) ? 3 : 1) + (title.contains(#/oransje|orange/#) ? 0 : 1)
@@ -65,15 +66,18 @@ enum OfficialWarning {
 
     /// From the kind of warning, or from the code of a sea area, such as "A5".
     static func isAtSea(_ title: String) -> Bool {
-        title.contains(#/(?i)^(kuling|gale|severe gale|storm force|hurricane force)\b|på skip|on ships|, [A-Z]\d{1,2}(,|\.|$)/#)
+        title.contains(#/(?i)\b(kuling|gale|storm force|hurricane force)\b|^storm, (?!.*(nivå|level))|på skip|on ships|, [A-Z]\d{1,2}(,|\.|$)/#)
     }
+
+    /// MET keeps a cancelled warning in its feed for a while. It is still listed, but is no warning any more.
+    static func isCancelled(_ title: String) -> Bool { title.contains(#/(?i)^(cancelled|canceled|avlyst|avblåst|kansellert|opphevet)\b/#) }
 
     /// The title without its times, and the times before the text, all in the publisher's words.
     static func withoutTimes(_ title: String, text: String?, now: Date) -> (title: String, text: String?) {
         let local = localTimes(in: title, now: now)
-        guard let match = title.firstMatch(of: #/,\s*(\d{1,2}\.? \p{L}+ \d\d:\d\d UTC (?:til|to) \d{1,2}\.? \p{L}+ \d\d:\d\d UTC|\d{4}-\d\d-\d\dT\S+ (?:til|to) \d{4}-\d\d-\d\dT\S+?)\.?\s*$/#)
+        guard let match = title.firstMatch(of: #/,\s*(\d{1,2}\.? \p{L}+ \d\d:\d\d UTC (?:til|to) \d{1,2}\.? \p{L}+ \d\d:\d\d UTC|\d{4}-\d\d-\d\dT\S+?(?: til | to |, )\d{4}-\d\d-\d\dT\S+?)\.?\s*$/#)
         else { return (local, text) }
-        let times = localTimes(in: String(match.1), now: now)
+        let times = localTimes(in: String(match.1).replacing(#/(\dT\S+?), (?=\d{4})/#) { "\($0.1) – " }, now: now)
         return (String(title[..<match.range.lowerBound]), [times, text].compactMap(\.self).joined(separator: ". "))
     }
 
@@ -85,15 +89,20 @@ enum OfficialWarning {
         func shown(_ date: Date) -> String { date.formatted(.dateTime.weekday().day().month().hour().minute()) }
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = .gmt
+        var day: (month: Int, day: Int)?
         return title.replacing(#/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)/#) { match in
             WebText.date(String(match.output)).map(shown) ?? String(match.output)
         }
-        .replacing(#/\b(\d{1,2})\.? (\p{L}+) (\d\d):(\d\d) UTC\b/#) { match in
-            guard let month = months.firstIndex(of: match.2.lowercased()) ?? englishMonths.firstIndex(of: match.2.lowercased()) else { return String(match.0) }
+        .replacing(#/\b(?:(\d{1,2})\.? (\p{L}+) )?(\d\d):(\d\d) UTC\b/#) { match in
+            // "24 December 01:00 UTC to 18:00 UTC" gives the day once.
+            if let dayText = match.1, let name = match.2?.lowercased() {
+                day = (months.firstIndex(of: name) ?? englishMonths.firstIndex(of: name)).flatMap { month in Int(dayText).map { (month + 1, $0) } }
+            }
+            guard let day else { return String(match.0) }
             // The year is not given. The nearest one is right, also around New Year.
             let year = utc.component(.year, from: now)
             let dates = (year - 1...year + 1).compactMap {
-                utc.date(from: DateComponents(year: $0, month: month + 1, day: Int(match.1), hour: Int(match.3), minute: Int(match.4)))
+                utc.date(from: DateComponents(year: $0, month: day.month, day: day.day, hour: Int(match.3), minute: Int(match.4)))
             }
             return dates.min { abs($0.timeIntervalSince(now)) < abs($1.timeIntervalSince(now)) }.map(shown) ?? String(match.0)
         }

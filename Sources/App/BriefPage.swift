@@ -58,7 +58,7 @@ struct BriefPage: View {
 
     private func summary(_ overview: BriefOverview) -> String {
         func count(_ number: Int, _ one: String, _ many: String) -> String? { number == 0 ? nil : number == 1 ? one : many }
-        let atSea = overview.warnings.all.count - overview.warningsOnLand
+        let atSea = overview.warningsAtSea
         let parts = [
             count(brief.events.count, String(localized: "1 event"), String(localized: "\(brief.events.count) events")),
             count(brief.reminders.count, String(localized: "1 reminder"), String(localized: "\(brief.reminders.count) reminders")),

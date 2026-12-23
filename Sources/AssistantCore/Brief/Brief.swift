@@ -129,7 +129,7 @@ public struct BriefMaker: Sendable {
                 }
                 if !isWarning { stories.append((words, brief.news.count)) }
                 var line = NewsLine(title: item.title, text: text, source: source.name, link: item.link)
-                if isWarning { (line.title, line.text) = OfficialWarning.withoutTimes(item.title, text: text, now: now) }
+                if isWarning { (line.title, line.text) = OfficialWarning.withoutTimes(item.title, text: text.map { OfficialWarning.localTimes(in: $0, now: now) }, now: now) }
                 line.topic = isWarning ? .officialWarnings : NewsTopic.of(title: item.title)
                 line.date = item.date
                 line.isNorwegian = BriefSource.inNorwegian.contains(source) && !isEnglish(source)
