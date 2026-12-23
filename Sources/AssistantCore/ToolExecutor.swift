@@ -8,6 +8,8 @@ public struct FoundFile: Sendable, Equatable {
 
 /// What the tools can do to the Mac. The probe and the tests use a fake.
 public protocol MacActions: Sendable {
+    /// The user's home folder.
+    var home: String { get }
     /// Returns the name of the app that was opened.
     func openApp(named name: String) async throws -> String
     func findFiles(_ query: FileQuery, limit: Int) async throws -> FileSearchResult
@@ -43,11 +45,14 @@ public actor ToolExecutor {
     public typealias Record = @Sendable (ToolRun) async -> Void
 
     static let maxFiles = 10
+    /// Sent to the model after a file list, which the chat already shows. Not part of the recorded output.
+    static let listNote = "\nThe user already sees this list. Reply with one short sentence and do not repeat it."
 
     private let actions: any MacActions
     private let confirm: Confirm
     private let record: Record
     private var lastResults: [FoundFile] = []
+    private var location: FileLocation { FileLocation(home: actions.home) }
 
     public init(actions: any MacActions, confirm: @escaping Confirm, record: @escaping Record) {
         self.actions = actions
@@ -87,7 +92,8 @@ public actor ToolExecutor {
     }
 
     func findFiles(name: String?, kind: FileKind?, arguments: String) async throws -> String {
-        try await run("findFiles", arguments) {
+        let output = try await run("findFiles", arguments) {
+            lastResults = []
             guard let query = FileQuery(name: name, kind: kind) else {
                 throw MacActionError.notAllowed("a file name or a type is needed")
             }
@@ -102,13 +108,14 @@ public actor ToolExecutor {
                 lines = ["Nothing matched: \(query.summary)."]
             } else {
                 if result.total > lastResults.count { lines = ["First \(lastResults.count) of \(result.total):"] }
-                lines.append(Self.list(lastResults))
+                lines.append(list(lastResults))
             }
             if !result.blockedFolders.isEmpty {
                 lines.insert("Not searched, macOS denied access: \(result.blockedFolders.joined(separator: ", ")).", at: 0)
             }
             return lines.joined(separator: "\n")
         }
+        return lastResults.isEmpty ? output : output + Self.listNote
     }
 
     func openFile(_ file: String, inFinder: Bool, arguments: String) async throws -> String {
@@ -116,10 +123,10 @@ public actor ToolExecutor {
             let path = try await resolve(file)
             if inFinder {
                 try await actions.showInFinder(path)
-                return "Shown in Finder: \(path)"
+                return "Shown in Finder: \(location.display(path))"
             }
             try await confirmed(.openFile(path: path)) { try await actions.openFile(path) }
-            return "Opened \(path)"
+            return "Opened \(location.display(path))"
         }
     }
 
@@ -142,8 +149,7 @@ public actor ToolExecutor {
 
     /// Accepts a path, a file name from the last search, or a name that matches exactly one file.
     private func resolve(_ file: String) async throws -> String {
-        let path = (file as NSString).expandingTildeInPath
-        if path.hasPrefix("/") {
+        if let path = location.path(file) {
             guard actions.fileExists(path) else { throw MacActionError.notFound(file) }
             return path
         }
@@ -156,11 +162,11 @@ public actor ToolExecutor {
         if found.count == 1 { return found[0].path }
         guard !found.isEmpty else { throw MacActionError.notFound(file) }
         lastResults = found
-        throw MacActionError.notAllowed("several files match, ask the user which one:\n\(Self.list(found))")
+        throw MacActionError.notAllowed("several files match, ask the user which one:\n\(list(found))")
     }
 
-    private static func list(_ files: [FoundFile]) -> String {
-        files.map { ($0.path as NSString).abbreviatingWithTildeInPath }.joined(separator: "\n")
+    private func list(_ files: [FoundFile]) -> String {
+        files.map { location.display($0.path) }.joined(separator: "\n")
     }
 
     /// Local time as "yyyy-MM-dd HH:mm", or a date alone, which means 9:00. An unreadable date is an

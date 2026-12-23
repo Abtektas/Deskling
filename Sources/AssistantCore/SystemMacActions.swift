@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 public struct SystemMacActions: MacActions {
     public init() {}
 
+    public var home: String { NSHomeDirectory() }
+
     // MARK: Apps
 
     /// Opens an installed app by name. Only known app folders are searched, so the model cannot pass a path.
@@ -54,7 +56,6 @@ public struct SystemMacActions: MacActions {
         let blocked = Self.blockedFolders()
         try Task.checkCancellation()
         let dateAttributes = [kMDItemLastUsedDate!, kMDItemContentModificationDate!, kMDItemDateAdded!]
-        let home = NSHomeDirectory()
         guard let search = MDQueryCreate(nil, text as CFString, dateAttributes as CFArray, nil) else {
             return .init(files: [], total: 0, blockedFolders: blocked)
         }

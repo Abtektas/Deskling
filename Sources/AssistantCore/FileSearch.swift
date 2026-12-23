@@ -99,6 +99,28 @@ public struct FileSearchResult: Sendable, Equatable {
     }
 }
 
+/// Short locations for the chat and the model, which can be turned back into real paths in a later turn.
+struct FileLocation {
+    private static let iCloudName = "iCloud Drive"
+    let home: String
+
+    private var iCloud: String { "\(home)/\(FileRanking.iCloudDrive)" }
+
+    func display(_ path: String) -> String {
+        if path.hasPrefix(iCloud + "/") { return Self.iCloudName + path.dropFirst(iCloud.count) }
+        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+    }
+
+    /// The real path for a displayed location, or nil when the text is not a location.
+    func path(_ location: String) -> String? {
+        for prefix in [Self.iCloudName + "/", "~/" + Self.iCloudName + "/"] where location.hasPrefix(prefix) {
+            return "\(iCloud)/\(location.dropFirst(prefix.count))"
+        }
+        if location.hasPrefix("~/") { return home + location.dropFirst() }
+        return location.hasPrefix("/") ? location : nil
+    }
+}
+
 /// Orders matches the way a person would expect: their own files first, developer files last.
 struct FileRanking {
     struct Candidate: Equatable {

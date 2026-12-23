@@ -281,15 +281,58 @@ private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
     @Test func outputSaysWhatMatchedAndWhatWasNotSearched() async throws {
         let (executor, _, _) = makeExecutor(accepting: false)
         #expect(try await executor.findFiles(name: nil, kind: .video, arguments: "{}") == "Nothing matched: type video.")
-        #expect(try await executor.findFiles(name: nil, kind: .pdf, arguments: "{}").split(separator: "\n").count == 2)
+        #expect(try await executor.findFiles(name: nil, kind: .pdf, arguments: "{}").split(separator: "\n").count == 3)
         #expect(try await executor.findFiles(name: nil, kind: nil, arguments: "{}").hasPrefix("Failed"))
         let blocked = ToolExecutor(actions: BlockedMac(), confirm: { _ in false }, record: { _ in })
         let output = try await blocked.findFiles(name: nil, kind: .pdf, arguments: "{}")
-        #expect(output == "Not searched, macOS denied access: Documents.\nFirst 1 of 12:\n/a.pdf")
+        #expect(output == "Not searched, macOS denied access: Documents.\nFirst 1 of 12:\n/a.pdf" + ToolExecutor.listNote)
+    }
+}
+
+@Suite struct DisplayTests {
+    private let cloudFile = "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/Recipes/pancakes.md"
+
+    @Test(arguments: [
+        "~/Library/Mobile Documents/com~apple~CloudDocs/a.pdf", "Saved ~~here~~ in ~/x and ~/y",
+        "Edit __init__.py and _draft_ notes", "Unclosed `~/a~b~c", "a\nb",
+    ])
+    func pathsShowLiterally(text: String) {
+        #expect(String(ReplyMarkdown.attributed(text).characters) == text)
+    }
+
+    @Test func emphasisAndCodeStillWork() {
+        let text = ReplyMarkdown.attributed("**~/a_b~c** and `~/x_y~z`")
+        #expect(String(text.characters) == "~/a_b~c and ~/x_y~z")
+        #expect(text.runs.first?.inlinePresentationIntent == .stronglyEmphasized)
+        #expect(text.runs.allSatisfy { $0.inlinePresentationIntent?.contains(.strikethrough) != true })
+    }
+
+    @Test func locationsAreFriendlyAndReversible() {
+        let location = FileLocation(home: "/Users/test")
+        #expect(location.display(cloudFile) == "iCloud Drive/Recipes/pancakes.md")
+        #expect(location.display(budgetPath) == "~/Documents/budget-2026.xlsx")
+        #expect(location.display("/Users/tester/a") == "/Users/tester/a")
+        for path in [cloudFile, budgetPath, "/Volumes/USB/a.pdf"] { #expect(location.path(location.display(path)) == path) }
+        #expect(location.path("budget.xlsx") == nil)
+    }
+
+    @Test func aListedFileOpensInALaterTurn() async throws {
+        let (first, _, recorder) = makeExecutor(accepting: true)
+        let toModel = try await first.findFiles(name: "pancakes", kind: nil, arguments: "{}")
+        let shown = try #require(await recorder.runs.first?.output)
+        #expect(shown == "iCloud Drive/Recipes/pancakes.md")
+        #expect(toModel == shown + ToolExecutor.listNote)
+        // Each turn has its own executor, so only the shown text carries over.
+        let (second, mac, later) = makeExecutor(accepting: true)
+        _ = try await second.openFile(shown, inFinder: true, arguments: "{}")
+        _ = try await second.openFile(shown, inFinder: false, arguments: "{}")
+        #expect(await mac.log == ["showInFinder \(cloudFile)", "openFile \(cloudFile)"])
+        #expect(await later.requests == [.openFile(path: cloudFile)])
     }
 }
 
 private struct BlockedMac: MacActions {
+    var home: String { "/Users/test" }
     func openApp(named name: String) -> String { name }
     func findFiles(_ query: FileQuery, limit: Int) -> FileSearchResult {
         .init(files: [.init(path: "/a.pdf")], total: 12, blockedFolders: ["Documents"])

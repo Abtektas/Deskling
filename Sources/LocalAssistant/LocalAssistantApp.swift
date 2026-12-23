@@ -130,7 +130,7 @@ struct TurnView: View {
                 .padding(8)
                 .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
             }
-            if !turn.reply.isEmpty { Text(markdown(turn.reply)) }
+            if !turn.reply.isEmpty { Text(ReplyMarkdown.attributed(turn.reply)) }
             if responding { ProgressView().controlSize(.small) }
             if let failure = turn.failure {
                 Label(failure, systemImage: "exclamationmark.circle").foregroundStyle(.secondary)
@@ -145,11 +145,6 @@ struct TurnView: View {
         case .declined: Image(systemName: "hand.raised").accessibilityLabel("Declined")
         case .failed: Image(systemName: "xmark.circle").accessibilityLabel("Failed")
         }
-    }
-
-    private func markdown(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            ?? AttributedString(text)
     }
 }
 

@@ -82,9 +82,11 @@ func returnedFiles(_ output: String) -> Set<String> {
 func runTool(_ prompt: String, _ expected: ToolExpectation, _ outcome: inout Outcome) async {
     let mac = FakeMacActions()
     let assistant = Assistant(actions: mac) { _ in true }
+    var history: [Turn] = []
+    for earlier in expected.after { history.append(await assistant.respond(to: earlier, history: history) { _ in }) }
     let start = ContinuousClock.now
     var firstToken: Double?
-    let turn = await assistant.respond(to: prompt, history: []) { turn in
+    let turn = await assistant.respond(to: prompt, history: history) { turn in
         if firstToken == nil, !turn.reply.isEmpty { firstToken = seconds(since: start) }
     }
     outcome.total = seconds(since: start)
@@ -99,6 +101,8 @@ func runTool(_ prompt: String, _ expected: ToolExpectation, _ outcome: inout Out
         outcome.problem = "argument lacks \(argument)"
     } else if let due = expected.due, await !due(mac.reminders.last?.due) {
         outcome.problem = "wrong due date"
+    } else if let action = expected.action, await mac.log.last != action {
+        outcome.problem = "expected \(action)"
     } else if let files = expected.files, files != returnedFiles(turn.toolRuns.last?.output ?? "") {
         outcome.problem = "expected files \(files.sorted())"
     } else {
@@ -132,7 +136,7 @@ func run(_ kind: Kind) async -> (prompt: String, outcome: Outcome) {
                 outcome.output = "(context overflow error, as expected)"
             }
         case .tool(let prompt, let expected):
-            shown = prompt
+            shown = (expected.after + [prompt]).joined(separator: " ⏎ ")
             await runTool(prompt, expected, &outcome)
         }
     } catch {

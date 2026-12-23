@@ -13,11 +13,14 @@ public actor FakeMacActions: MacActions {
         "/Users/test/Pictures/team-photo.png",
         "/Users/test/Pictures/beach-sunset.jpg",
         "/Users/test/Documents/invoice.pdf",
+        "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/Recipes/pancakes.md",
         "/Users/test/Documents/pdf-export-notes.txt",
         "/Users/test/Documents/photo-editing-tips.txt",
     ]
 
     public init() {}
+
+    public nonisolated var home: String { "/Users/test" }
 
     public func openApp(named name: String) throws -> String {
         log.append("openApp \(name)")

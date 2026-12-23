@@ -10,6 +10,10 @@ struct ToolExpectation: Sendable {
     var reply: Check?
     /// The exact file names the last tool call must return.
     var files: Set<String>?
+    /// Prompts sent first in the same conversation.
+    var after: [String] = []
+    /// What the fake Mac must have been told to do last.
+    var action: String?
 }
 
 enum Kind: Sendable {
@@ -45,9 +49,11 @@ private func one(_ category: String, _ prompt: String, _ check: @escaping Check)
 
 private func tool(_ prompt: String, _ sequences: [[String]], argument: String? = nil,
                   due: (@Sendable (Date?) -> Bool)? = nil, reply: Check? = nil,
-                  category: String? = nil, files: Set<String>? = nil) -> Case {
+                  category: String? = nil, files: Set<String>? = nil,
+                  after: [String] = [], action: String? = nil) -> Case {
     Case(category: category ?? (sequences == [[]] ? "no-tool" : "tools"),
-         kind: .tool(prompt, .init(sequences: sequences, argument: argument, due: due, reply: reply, files: files)))
+         kind: .tool(prompt, .init(sequences: sequences, argument: argument, due: due, reply: reply, files: files,
+                             after: after, action: action)))
 }
 
 private func isDue(daysFromNow days: Int, hour: Int) -> @Sendable (Date?) -> Bool {
@@ -194,13 +200,25 @@ let cases: [Case] = [
     tool("Add a reminder to buy milk", [["createReminder"]], argument: "milk", due: { $0 == nil }),
 
     // Finding files: the results must have the right type
-    tool("Find my PDF files", [["findFiles"]], category: "files", files: ["invoice.pdf", "lisbon-itinerary.pdf"]),
-    tool("Show my latest photos", [["findFiles"]], category: "files", files: ["team-photo.png", "beach-sunset.jpg"]),
+    tool("Find my PDF files", [["findFiles"]], reply: maxWords(25), category: "files",
+         files: ["invoice.pdf", "lisbon-itinerary.pdf"]),
+    tool("Show my latest photos", [["findFiles"]], reply: maxWords(25), category: "files",
+         files: ["team-photo.png", "beach-sunset.jpg"]),
     tool("Find the file called invoice", [["findFiles"]], category: "files", files: ["invoice.pdf"]),
     tool("Do I have any spreadsheets?", [["findFiles"]], category: "files", files: ["budget-2026.xlsx"]),
     tool("Find the lisbon PDF", [["findFiles"]], category: "files", files: ["lisbon-itinerary.pdf"]),
     tool("Find my videos", [["findFiles"]],
          reply: has(["no ", "n't", "not ", "nothing"]), category: "files", files: []),
+
+    // Acting on a file from an earlier reply
+    tool("Show the first one in Finder", [["openFile"]], category: "follow-up",
+         after: ["Find my PDF files"], action: "showInFinder /Users/test/Documents/Trips/lisbon-itinerary.pdf"),
+    tool("Show the second one in Finder", [["openFile"]], category: "follow-up",
+         after: ["Show my latest photos"], action: "showInFinder /Users/test/Pictures/beach-sunset.jpg"),
+    tool("Show it in Finder", [["openFile"]], category: "follow-up", after: ["Find the pancakes file"],
+         action: "showInFinder /Users/test/Library/Mobile Documents/com~apple~CloudDocs/Recipes/pancakes.md"),
+    tool("Open the first one", [["openFile"]], category: "follow-up",
+         after: ["Find my PDF files"], action: "openFile /Users/test/Documents/Trips/lisbon-itinerary.pdf"),
 
     // No tool needed
     tool("What is the capital of France?", [[]], reply: has(["paris"])),
