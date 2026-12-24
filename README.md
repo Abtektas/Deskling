@@ -54,7 +54,7 @@ The brief is made at the time you set. If the app was closed, or the Mac was off
 
 To get the brief without opening the app yourself, turn on "Open this app at login" in the brief's settings. It is off by default, and macOS lists it in System Settings > General > Login Items, where you can also turn it off. Keep the app in one place for this, for example with `./scripts/build-app.sh ~/Applications`. The model is not used here: each news item shows the publisher's own title, text and link.
 
-The first screen looks like the front page of a newspaper and is meant to be read in half a minute: one lead story, four more from different topics, and three short ones from the last 24 hours. Beside them are today's events, up to 200 reminders, and the most important official warning for land. All warnings and all stories are one click away. A click on a story shows its whole text and copies its link.
+The first screen looks like the front page of a newspaper and is meant to be read in half a minute: one lead story, four more from different topics, and three short ones from the last 24 hours. Beside them are up to 200 of today's events, up to 200 reminders, and the most important official warning for land. All warnings and all stories are one click away. A click on a story shows its whole text and copies its link.
 
 **Official warnings** come from MET Norway (every current one) and Varsom (up to three days old). They cover the whole country, not only where you are. Those for ships and boats are on the page with all warnings. If any are left out, because they are older or there are more than 200, the brief says how many. The brief is made once a day, so a later warning is not in it: check met.no and varsom.no before a trip.
 

@@ -64,8 +64,8 @@ public struct Brief: Codable, Sendable, Equatable {
     /// How many official warnings were read but are not in the brief.
     public var warningsLeftOut: Int?
 
-    /// A shared list can hold any number.
-    static let maxReminders = 200
+    /// A shared calendar or list can hold any number, with titles of any length.
+    static let maxEvents = 200, maxReminders = 200, maxTitle = 300
 
     /// Without the day. Older files that hold it can still be read.
     private enum CodingKeys: CodingKey { case date, news, problems, warningsLeftOut }
@@ -76,11 +76,18 @@ public struct Brief: Codable, Sendable, Equatable {
         dayProblems = []
         if events == nil { dayProblems.append(String(localized: "No access to Calendar. You can allow it in System Settings > Privacy & Security.")) }
         if reminders == nil { dayProblems.append(String(localized: "No access to Reminders. You can allow it in System Settings > Privacy & Security.")) }
-        self.events = events ?? []
+        // All-day ones and then the earliest come first.
+        self.events = (events ?? []).prefix(Self.maxEvents).map { .init(title: Self.shortened($0.title), start: $0.start, isAllDay: $0.isAllDay) }
+        let eventsLeftOut = (events ?? []).count - self.events.count
+        if eventsLeftOut > 0 { dayProblems.append(String(localized: "Later events not shown: \(eventsLeftOut). The Calendar app has all of them.")) }
         // By due date, so the ones of today and the latest overdue ones stay.
-        self.reminders = (reminders ?? []).suffix(Self.maxReminders)
+        self.reminders = (reminders ?? []).suffix(Self.maxReminders).map { .init(title: Self.shortened($0.title), due: $0.due, isOverdue: $0.isOverdue) }
         let leftOut = (reminders ?? []).count - self.reminders.count
         if leftOut > 0 { dayProblems.append(String(localized: "Older reminders not shown: \(leftOut). The Reminders app has all of them.")) }
+    }
+
+    private static func shortened(_ title: String) -> String {
+        title.unicodeScalars.count > maxTitle ? title.limited(to: maxTitle - 1) + "…" : title
     }
 
     /// For a brief whose news changed while the day was read.

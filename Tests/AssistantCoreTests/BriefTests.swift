@@ -826,6 +826,18 @@ private final class FakeWeb: URLProtocol {
         #expect(screen.problems.map { $0.filter(\.isNumber) } == ["4800"])
     }
 
+    @Test func manyEventsAndLongTitlesAreCutOff() async {
+        var all = brief([])
+        let long = String(repeating: "x", count: 5_000), exact = String(repeating: "y", count: Brief.maxTitle)
+        let events = [long, exact].map { Brief.Event(title: $0, start: all.date, isAllDay: true) }
+            + (1...300).map { Brief.Event(title: "Visit \($0)", start: all.date + Double($0), isAllDay: false) }
+        await all.readDay(from: Day(events: events, reminders: [Brief.Reminder(title: long, due: all.date, isOverdue: false)]))
+        let cut = String(repeating: "x", count: Brief.maxTitle - 1) + "…"
+        #expect(all.events.count == Brief.maxEvents && all.events.last?.title == "Visit 198")
+        #expect(all.events.prefix(2).map(\.title) == [cut, exact] && all.reminders.map(\.title) == [cut])
+        #expect(all.dayProblems.map { $0.filter(\.isNumber) } == ["102"])
+    }
+
     @Test func theScreenGetsEverythingReady() async {
         var all = brief([line("Broen er stengt", "A", .transport, hoursAgo: 2, alsoIn: ["B"]), line("Tall 5", "B"), line("Snow, yellow level, East", "MET", .officialWarnings),
                          line("Gale Force, A5", "MET", .officialWarnings), line("Plain", "C")])

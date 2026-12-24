@@ -83,6 +83,7 @@
 "OK" = "OK";
 "Official warning" = "Official warning";
 "Official warnings" = "Official warnings";
+"Later events not shown: %lld. The Calendar app has all of them." = "Later events not shown: %lld. The Calendar app has all of them.";
 "Older reminders not shown: %lld. The Reminders app has all of them." = "Older reminders not shown: %lld. The Reminders app has all of them.";
 "Older" = "Older";
 "On land" = "On land";
