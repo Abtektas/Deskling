@@ -13,7 +13,7 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
     /// False only when the user refused notifications. The brief is still made.
     private(set) var canNotify = true
 
-    @ObservationIgnored var openWindow: () -> Void = {}
+    @ObservationIgnored var show: () -> Void = {}
     @ObservationIgnored private let store = BriefStore()
     @ObservationIgnored private var translation: Task<Void, Never>?
     let timer = BriefTimer()
@@ -187,7 +187,7 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         await MainActor.run {
             NSApp.activate()
-            openWindow()
+            show()
         }
     }
 }

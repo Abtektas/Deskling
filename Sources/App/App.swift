@@ -20,18 +20,12 @@ struct AssistantApp: App {
         Window(Text(verbatim: appName), id: "main") {
             ContentView(model: model, brief: brief)
         }
-        .defaultSize(width: 860, height: 600)
+        .defaultSize(width: 1180, height: 800)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Conversation") { model.newConversation() }.keyboardShortcut("n")
             }
         }
-        Window("Morning Brief", id: "brief") {
-            BriefView(runner: brief)
-        }
-        .defaultSize(width: 720, height: 900)
-        .defaultLaunchBehavior(.suppressed)
-        .restorationBehavior(.disabled)
     }
 }
 
@@ -44,18 +38,20 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             SidebarView(model: model, focus: $isSidebarFocused)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 230)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 216)
         } detail: {
-            if let conversation = model.selected {
+            if model.selection == .brief {
+                BriefView(runner: brief)
+            } else if let conversation = model.selected {
                 ChatView(model: model, conversation: conversation, sidebarFocus: $isSidebarFocused).id(conversation.id)
             }
         }
-        .onAppear { brief.openWindow = { openWindow(id: "brief") } }
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button("Morning Brief", systemImage: "sun.horizon") { openWindow(id: "brief") }.help("Morning Brief")
-                Button("New Conversation", systemImage: "square.and.pencil") { model.newConversation() }.help("New Conversation")
+        .onAppear {
+            brief.show = {
+                openWindow(id: "main")
+                model.selection = .brief
             }
+            if model.selection == nil { model.selection = brief.schedule.isOn ? .brief : model.conversations.first.map { .conversation($0.id) } }
         }
         .frame(minWidth: 620, minHeight: 420)
         .alert("Couldn't save or delete the conversation", isPresented: .constant(model.storageError != nil)) {

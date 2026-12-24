@@ -663,22 +663,29 @@ private final class FakeWeb: URLProtocol {
         let news = (0..<200).map { line("Sak\($0) ord\($0)abc", "S\($0 % 7)", $0 % 3 == 0 ? topics[$0 % topics.count] : nil, alsoIn: $0 % 20 == 0 ? ["X"] : nil) }
         let warnings = (0..<30).map { line($0 % 2 == 0 ? "Gale Force, A\($0)" : "Snow, yellow level, Place\($0)", "MET", .officialWarnings) }
         let all = brief(warnings + news), overview = BriefOverview(all)
-        #expect(overview.news.count <= 5 && overview.shown.count <= 3 + 3 + 3 * 2 + 3)
-        #expect(Set(overview.shown).count == overview.shown.count)
-        #expect(overview.warningsOnLand == 15 && overview.warnings.shown.count == 3 && overview.warnings.all.count == 30)
-        #expect(overview.warnings.shown.allSatisfy { !OfficialWarning.isAtSea(all.news[$0].title) })
-        // Every line can be reached from the first screen.
-        #expect(Set(overview.warnings.all + overview.sources.flatMap(\.all)) == Set(all.news.indices))
-        #expect(BriefOverview(brief([])).shown.isEmpty)
+        #expect(overview.shown.count == 1 + 1 + 4 + 3 && Set(overview.shown).count == 9)
+        #expect(overview.alertsOnLand.count == 15 && overview.alertsAtSea.count == 15)
+        // The lead and the grid are about different topics, and general news from several sources gets one place.
+        let topicsShown = ([overview.lead].compactMap(\.self) + overview.grid).map { all.news[$0].topic }
+        #expect(Set(topicsShown).count == 5 && topicsShown.contains(nil))
+        #expect(Set(overview.inShort.map { all.news[$0].source }).count == 3 && overview.inShort.allSatisfy { all.news[$0].topic == nil })
+        // Every line can be reached from the first screen, once.
+        let screen = BriefScreen(all, language: .original)
+        #expect((screen.alerts + screen.stories).flatMap(\.stories).map(\.id).sorted() == Array(all.news.indices))
+        #expect(screen.storyCount == 200 && screen.alertCount == 30)
+        let nothing = BriefScreen(brief([]), language: .english)
+        #expect(BriefOverview(brief([])).shown.isEmpty && nothing.stories.isEmpty && nothing.lead == nil && !nothing.hasTranslations)
         let cancelled = BriefOverview(brief(["Cancelled Gale Force, Forties", "Avlyst regn, gult nivå, Vest", "Snow, yellow level, East"].map { line($0, "MET", .officialWarnings) }))
-        #expect(cancelled.warnings.shown == [2] && cancelled.warnings.all.count == 3 && cancelled.warningsAtSea == 0)
+        #expect((cancelled.alertsOnLand, cancelled.alertsAtSea, cancelled.alertsCancelled) == ([2], [], [0, 1]))
     }
 
-    @Test func oneEventTakesOnePlaceAndWideCoverageComesFirst() {
-        let all = brief([line("Broen over fjorden åpner", "A", .transport, hoursAgo: 0.5), line("Flyselskap kutter ruter", "A", .transport, hoursAgo: 2),
-                         line("Flyselskap kutter mange avganger", "B", .transport, hoursAgo: 3), line("Derfor kutter flyselskapet", "C", .transport, hoursAgo: 4)])
-        let transport = BriefOverview(all).topics.first
-        #expect(transport?.shown == [1, 0] && transport?.all.count == 4)
+    @Test func oneEventTakesOnePlaceAndTheLeadHasText() {
+        var all = brief([line("Broen over fjorden åpner", "A", .transport, hoursAgo: 0.5), line("Flyselskap kutter ruter", "A", .transport, hoursAgo: 2),
+                         line("Flyselskap kutter mange avganger", "B", .transport, hoursAgo: 3), line("Derfor kutter flyselskapet", "C", .transport, hoursAgo: 4),
+                         line("Nytt helsetilbud", "C", .health, hoursAgo: 5)])
+        for index in [2, 4] { all.news[index].text = "Tekst" }
+        let overview = BriefOverview(all)
+        #expect(overview.lead == 2 && overview.grid == [4, 0] && overview.inShort.isEmpty)
     }
 
     @Test func theScreenGetsEverythingReady() {
@@ -695,16 +702,19 @@ private final class FakeWeb: URLProtocol {
         let screen = BriefScreen(all, language: .english)
         #expect(screen.entries == [.init(kind: .at(all.date), title: "Visit"), .init(kind: .allDay, title: "Day"),
                                    .init(kind: .reminder(isOverdue: false), title: "Water", count: 2), .init(kind: .reminder(isOverdue: true), title: "Water")])
-        #expect((screen.eventCount, screen.reminderCount, screen.storyCount) == (2, 3, 3))
-        #expect((screen.alertsOnLand, screen.alertsAtSea, screen.topAlert?.id, screen.allAlerts.map(\.id)) == (1, 1, 2, [2, 3]))
+        #expect(screen.storyCount == 3 && screen.hasTranslations && screen.alert?.id == 2)
+        #expect(screen.alerts.map(\.id) == [.onLand, .atSea] && screen.stories.map(\.id) == [.topic(.transport), .source("B"), .source("C")])
+        #expect(screen.nextEvent(after: all.date - 60)?.title == "Visit" && screen.nextEvent(after: all.date) == nil)
+        #expect(screen.nextEvent(after: all.date - 2 * 86400) == nil)
         #expect(screen.problems == all.problems && screen.alertsLeftOut == 4 && screen.date == all.date)
-        let bridge = screen.all(.topic(.transport)).first
+        let bridge = screen.stories.first?.stories.first
         #expect(bridge?.shown.title == "The bridge is closed" && bridge?.original.title == "Broen er stengt")
-        #expect(bridge?.sources == ["A", "B"] && bridge?.age == "2 hours ago" && bridge?.translation == .translated)
-        // A translation that failed its check is never shown, and is marked.
-        #expect(screen.all(.latest).first { $0.id == 1 }.map { $0.shown.title == "Tall 5" && $0.translation == .missing } == true)
-        #expect(Set(screen.all(.latest).map(\.id)) == [0, 1, 4] && screen.all(.latest).count == 3 && screen.all(.severalSources).map(\.id) == [0])
-        #expect(BriefScreen(all, language: .original).all(.topic(.transport)).first?.shown.title == "Broen er stengt")
+        #expect(bridge?.sources == ["A", "B"] && bridge?.age == "2 h ago" && bridge?.translation == .translated)
+        // A translation that failed its check is never shown.
+        #expect(screen.stories.flatMap(\.stories).first { $0.id == 1 }.map { $0.shown.title == "Tall 5" && $0.translation == .missing } == true)
+        #expect(BriefScreen(all, language: .original).stories.first?.stories.first?.shown.title == "Broen er stengt")
+        let ages: [(TimeInterval, String?)] = [(-60, nil), (5, "1 min ago"), (3540, "59 min ago"), (3600, "1 h ago"), (169_200, "47 h ago"), (259_200, "3 days ago")]
+        for (seconds, age) in ages { #expect(BriefScreen.age(from: all.date - seconds, to: all.date) == age) }
     }
 
     @Test func splitsTheTimesFromAWarning() throws {

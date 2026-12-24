@@ -5,23 +5,31 @@ import Translation
 struct BriefView: View {
     let runner: BriefRunner
     @State private var isShowingSettings = false
-    @State private var path: [NewsSection] = []
+    @State private var path: [BriefPart] = []
 
     var body: some View {
+        let screen = runner.contents.latest.map { BriefScreen($0, language: runner.language) }
         NavigationStack(path: $path) {
             Group {
-                if let brief = runner.contents.latest {
-                    BriefPage(screen: BriefScreen(brief, language: runner.language), runner: runner)
+                if let screen {
+                    BriefPage(screen: screen, runner: runner) { path = [$0] }
                 } else {
                     BriefStart(isOn: runner.schedule.isOn) { isShowingSettings = true }
                 }
             }
-            .navigationTitle("Morning Brief")
-            .navigationDestination(for: NewsSection.self) { section in
-                if let brief = runner.contents.latest { SectionPage(section: section, stories: BriefScreen(brief, language: runner.language).all(section)) }
+            .navigationDestination(for: BriefPart.self) { part in
+                if let screen { BriefPartPage(part: part, screen: screen).navigationTitle("Morning Brief") }
             }
+            .navigationTitle("Morning Brief")
         }
         .toolbar {
+            ToolbarSpacer(.flexible, placement: .primaryAction)
+            if let screen {
+                ToolbarItem(placement: .primaryAction) {
+                    Text("Updated \(screen.date, format: .dateTime.hour().minute())").font(.system(size: 12)).foregroundStyle(Paper.tertiary).padding(.horizontal, 6)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
             ToolbarItemGroup(placement: .primaryAction) {
                 if runner.isRunning { ProgressView().controlSize(.small).padding(.horizontal, 6) } else {
                     Button("Run Now", systemImage: "arrow.clockwise") {
@@ -34,7 +42,6 @@ struct BriefView: View {
                 Button("Settings…", systemImage: "gearshape") { isShowingSettings = true }.help("Settings…")
             }
         }
-        .frame(minWidth: 480, minHeight: 380)
         .task(id: runner.schedule) { await runner.checkNotifications() }
         .sheet(isPresented: $isShowingSettings) { BriefSettingsView(runner: runner) }
     }

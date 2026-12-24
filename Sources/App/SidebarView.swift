@@ -12,6 +12,11 @@ struct SidebarView: View {
     var body: some View {
         let found = model.conversations.filter { $0.matches(search) }
         List(selection: $model.selection) {
+            Button { model.newConversation() } label: {
+                Label("New chat", systemImage: "square.and.pencil").frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain).selectionDisabled()
+            Label("Morning Brief", systemImage: "sun.max").tag(SidebarItem.brief)
             ForEach(ConversationAge.grouped(found, now: .now), id: \.age) { group in
                 Section(group.age.title) { ForEach(group.conversations, content: row) }
             }
@@ -19,7 +24,7 @@ struct SidebarView: View {
         .overlay { if found.isEmpty { ContentUnavailableView.search(text: search) } }
         .searchable(text: $search, placement: .sidebar, prompt: Text("Search conversations"))
         .focused(focus)
-        .onDeleteCommand { deleting = model.selection }
+        .onDeleteCommand { deleting = model.selected?.id }
         .confirmationDialog("Delete this conversation?", isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } },
                             presenting: deleting) { id in
             Button("Delete", role: .destructive) { model.delete(id) }
@@ -53,7 +58,7 @@ struct SidebarView: View {
             .disabled(conversation.turns.isEmpty)
             Button("Delete", role: .destructive) { deleting = conversation.id }
         }
-        .tag(conversation.id)
+        .tag(SidebarItem.conversation(conversation.id))
     }
 }
 

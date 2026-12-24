@@ -32,85 +32,86 @@ public struct BriefScreen: Sendable, Equatable {
         public var isWarning: Bool { topic == .officialWarnings }
     }
 
-    public struct Group: Sendable, Equatable {
-        public var section: NewsSection
+    /// Stories under one heading on the page with all of them.
+    public struct Group: Sendable, Equatable, Identifiable {
+        public enum Heading: Hashable, Sendable { case onLand, atSea, cancelled, topic(NewsTopic), source(String) }
+        public var id: Heading
         public var stories: [Story]
-        /// How many stories the section has in all.
-        public var total: Int
     }
 
     /// When the brief was made.
     public let date: Date
-    public let eventCount: Int
-    public let reminderCount: Int
     /// Events by time, then reminders.
     public let entries: [Entry]
-    public let alertsOnLand: Int
-    public let alertsAtSea: Int
-    /// The most important ones on land, the first one first.
-    public let topAlerts: [Story]
-    /// Land, sea, then cancelled ones.
-    public let allAlerts: [Story]
-    /// The stories chosen for the first screen.
-    public let news: [Group]
-    public let byTopic: [Group]
-    /// Every story is in here.
-    public let bySource: [Group]
+    public let lead: Story?
+    /// Up to four, from different topics where possible.
+    public let grid: [Story]
+    public let inShort: [Story]
+    /// The most important one on land.
+    public let alert: Story?
+    public let alerts: [Group]
+    public let alertCount: Int
+    /// Every story once: by topic, then the others by source.
+    public let stories: [Group]
     public let storyCount: Int
+    public let hasTranslations: Bool
     /// What could not be read.
     public let problems: [String]
     /// Older or further warnings that are not in the brief.
     public let alertsLeftOut: Int
 
-    public var topAlert: Story? { topAlerts.first }
-
     public init(_ brief: Brief, language: NewsLanguage) {
         let overview = BriefOverview(brief)
-        let ages = RelativeDateTimeFormatter()
-        let stories = brief.news.enumerated().map { index, line in
+        let all = brief.news.enumerated().map { index, line in
             let original = Story.Words(title: line.title, text: line.text)
             let isNeeded = language == .english && line.isNorwegian == true
             let translated = isNeeded ? line.english.flatMap { english in english.title.map { Story.Words(title: $0, text: english.text) } } : nil
             return Story(id: index, topic: line.topic, shown: translated ?? original, original: original,
                          translation: translated != nil ? .translated : isNeeded ? .missing : .notNeeded,
                          sources: [line.source] + (line.alsoIn ?? []),
-                         age: line.date.flatMap { $0 < brief.date ? ages.localizedString(for: $0, relativeTo: brief.date) : nil }, link: line.link)
+                         age: line.date.flatMap { Self.age(from: $0, to: brief.date) }, link: line.link)
         }
-        func group(_ part: BriefOverview.Part, _ lines: [Int]) -> Group {
-            Group(section: part.section, stories: lines.map { stories[$0] }, total: part.all.count)
+        func group(_ heading: Group.Heading, _ lines: [Int]) -> Group? {
+            lines.isEmpty ? nil : Group(id: heading, stories: lines.map { all[$0] })
         }
         date = brief.date
-        eventCount = brief.events.count
-        reminderCount = brief.reminders.count
         entries = brief.events.map { Entry(kind: $0.isAllDay ? .allDay : .at($0.start), title: $0.title.showingHiddenCharacters) }
             + brief.reminders.reduce(into: [Entry]()) { found, reminder in
                 let entry = Entry(kind: .reminder(isOverdue: reminder.isOverdue), title: reminder.title.showingHiddenCharacters)
                 if let same = found.firstIndex(where: { $0.kind == entry.kind && $0.title == entry.title }) { found[same].count += 1 } else { found.append(entry) }
             }
-        (alertsOnLand, alertsAtSea) = (overview.warningsOnLand, overview.warningsAtSea)
-        topAlerts = overview.warnings.shown.map { stories[$0] }
-        allAlerts = overview.warnings.all.map { stories[$0] }
-        news = overview.news.map { group($0, $0.shown) }
-        byTopic = overview.topics.map { group($0, $0.all) }
-        bySource = overview.sources.map { group($0, $0.all) }
-        storyCount = stories.count { !$0.isWarning }
+        lead = overview.lead.map { all[$0] }
+        grid = overview.grid.map { all[$0] }
+        inShort = overview.inShort.map { all[$0] }
+        alert = overview.alertsOnLand.first.map { all[$0] }
+        alerts = [group(.onLand, overview.alertsOnLand), group(.atSea, overview.alertsAtSea), group(.cancelled, overview.alertsCancelled)].compactMap(\.self)
+        alertCount = all.count(where: \.isWarning)
+        let newest = brief.news.indices.filter { !all[$0].isWarning }
+            .sorted { (brief.news[$1].date ?? .distantPast, $0) < (brief.news[$0].date ?? .distantPast, $1) }
+        var sources: [String] = []
+        for story in all where !story.isWarning && !sources.contains(story.sources[0]) { sources.append(story.sources[0]) }
+        stories = NewsTopic.allCases.compactMap { topic in group(.topic(topic), newest.filter { all[$0].topic == topic }) }
+            + sources.compactMap { source in group(.source(source), newest.filter { all[$0].topic == nil && all[$0].sources[0] == source }) }
+        storyCount = newest.count
+        hasTranslations = all.contains { $0.translation == .translated }
         problems = brief.problems
         alertsLeftOut = brief.warningsLeftOut ?? 0
     }
 
-    /// All stories of a section, for its own page.
-    public func all(_ section: NewsSection) -> [Story] {
-        switch section {
-        case .warnings: allAlerts
-        case .topic, .source: (byTopic + bySource).first { $0.section == section }?.stories ?? []
-        case .severalSources: every.filter { Set($0.sources).count > 1 }
-        case .latest: every
-        }
+    /// The first event that is still to come on the brief's own day.
+    public func nextEvent(after now: Date) -> (title: String, start: Date)? {
+        guard Calendar.current.isDate(date, inSameDayAs: now) else { return nil }
+        for entry in entries { if case .at(let start) = entry.kind, start > now { return (entry.title, start) } }
+        return nil
     }
 
-    /// Each story once.
-    private var every: [Story] {
-        var seen: Set<Int> = []
-        return bySource.flatMap(\.stories).filter { seen.insert($0.id).inserted }
+    static func age(from published: Date, to now: Date) -> String? {
+        let minutes = Int(now.timeIntervalSince(published) / 60)
+        return switch minutes {
+        case ..<0: nil
+        case ..<60: String(localized: "\(max(minutes, 1)) min ago")
+        case ..<(48 * 60): String(localized: "\(minutes / 60) h ago")
+        default: String(localized: "\(minutes / 60 / 24) days ago")
+        }
     }
 }

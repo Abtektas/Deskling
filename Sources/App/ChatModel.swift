@@ -2,10 +2,16 @@ import AssistantCore
 import Foundation
 import Observation
 
+/// A row in the sidebar.
+enum SidebarItem: Hashable {
+    case brief, conversation(Conversation.ID)
+}
+
 @MainActor @Observable
 final class ChatModel {
     private(set) var conversations: [Conversation]
-    var selection: Conversation.ID?
+    /// Nil only until the window opens for the first time.
+    var selection: SidebarItem?
     private(set) var respondingIn: Conversation.ID?
     /// True while macOS takes long to answer a tool of the current reply.
     private(set) var isWaitingForMac = false
@@ -24,25 +30,25 @@ final class ChatModel {
 
     init() {
         conversations = store.load()
-        if conversations.isEmpty { newConversation() } else { selection = conversations[0].id }
+        if conversations.isEmpty { conversations = [Conversation()] }
     }
 
-    var selected: Conversation? { conversations.first { $0.id == selection } }
+    var selected: Conversation? { conversations.first { .conversation($0.id) == selection } }
 
     /// Reuses an empty conversation. An empty one is never written to disk.
     func newConversation() {
         wantsTyping = true
-        if let empty = conversations.first(where: \.turns.isEmpty) { selection = empty.id; return }
+        if let empty = conversations.first(where: \.turns.isEmpty) { selection = .conversation(empty.id); return }
         let conversation = Conversation()
         conversations.insert(conversation, at: 0)
-        selection = conversation.id
+        selection = .conversation(conversation.id)
     }
 
     func delete(_ id: Conversation.ID) {
         if respondingIn == id { stop() }
         do { try store.delete(id) } catch { storageError = error.localizedDescription; return }
         conversations.removeAll { $0.id == id }
-        if selection == id { selection = conversations.first?.id }
+        if selection == .conversation(id) { selection = conversations.first.map { .conversation($0.id) } }
         if conversations.isEmpty { newConversation() }
     }
 
