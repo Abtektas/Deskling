@@ -307,7 +307,7 @@ private struct StoryButton: View {
     /// One paragraph, because only the first lines are shown.
     private var text: Text? { story.shown.text.flatMap { $0.isEmpty ? nil : Text(verbatim: $0.replacing("\n", with: " ")) } }
     private var caption: some View {
-        Text(verbatim: story.caption).type(12, 16, .regular, .default, Paper.tertiary).lineLimit(1)
+        Text(verbatim: story.caption).type(12, 16, .regular, .default, Paper.tertiary).lineLimit(1).truncationMode(.middle)
     }
 
     @ViewBuilder private var content: some View {
@@ -407,11 +407,13 @@ private struct CopyLink: View {
 
 private extension BriefScreen.Story {
     /// Only the source whose text is shown.
-    var ownCaption: String { [sources[0], age].compactMap(\.self).joined(separator: " · ") }
+    var ownCaption: String { [source, age].compactMap(\.self).joined(separator: " · ") }
 
     /// "NRK · 2 h ago"
     var caption: String {
-        let source = sources.count > 2 ? String(localized: "\(sources[0]) and \(sources.count - 1) others") : sources.formatted(.list(type: .and))
+        // Two feeds of one website have the same short name.
+        let names = sources.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let source = names.count > 2 ? String(localized: "\(names[0]) and \(names.count - 1) others") : names.formatted(.list(type: .and))
         return [source, age].compactMap(\.self).joined(separator: " · ")
     }
 

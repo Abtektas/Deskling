@@ -78,13 +78,23 @@ public struct BriefSource: Codable, Sendable, Equatable, Identifiable {
     private static func withoutNote(_ name: String) -> String { name.replacing(#/ \(.*\)$/#, with: "") }
 
     /// The name to show. A source that the user added always comes with its website, because it chose its name itself.
-    static func label(_ name: String, at address: URL?, isShort: Bool = false) -> String {
-        if let address, !known.contains(where: { $0.url == address }) {
-            guard let host = WebLoader.host(address), host != name else { return name }
-            return "\(name) (\(host))"
-        }
-        // The description in brackets is only for the settings and the headings.
-        return isShort ? withoutNote(name) : name
+    static func label(_ name: String, at address: URL?) -> String {
+        guard let host = addedHost(address), host != name else { return name }
+        return "\(name) (\(host))"
+    }
+
+    /// The label without the description in brackets, which is only for the settings and the headings.
+    static func plainLabel(_ name: String, at address: URL?) -> String {
+        addedHost(address) == nil ? withoutNote(name) : label(name, at: address)
+    }
+
+    /// For one line under a story. A long name could push the website out of it, so an added source is only its website.
+    static func shortLabel(_ name: String, at address: URL?) -> String { addedHost(address) ?? withoutNote(name) }
+
+    /// Nil for a source that this app offers.
+    private static func addedHost(_ address: URL?) -> String? {
+        guard let address, !known.contains(where: { $0.url == address }) else { return nil }
+        return WebLoader.host(address)
     }
 
     var label: String { Self.label(name, at: url) }

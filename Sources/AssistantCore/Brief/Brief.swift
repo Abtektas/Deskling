@@ -9,7 +9,7 @@ public struct Report: Codable, Sendable, Equatable {
     public var address: URL?
     public var link: URL?
 
-    public var name: String { BriefSource.label(source, at: address, isShort: true) }
+    public var name: String { BriefSource.plainLabel(source, at: address) }
 }
 
 /// One news item, in the publisher's own words.

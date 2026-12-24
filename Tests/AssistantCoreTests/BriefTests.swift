@@ -274,7 +274,8 @@ private final class FakeWeb: URLProtocol {
         let brief = try await BriefMaker(sources: [real, other], load: { url, _ in rss(item(url == real.url ? "Ekte sak" : "Annen sak")) }).make()
         let screen = BriefScreen(brief, language: .original)
         #expect(screen.stories.map(\.id) == [.source("NRK", address: real.url), .source("NRK (feed.example)", address: other.url)])
-        #expect(screen.stories.flatMap(\.stories).map(\.sources) == [["NRK"], ["NRK (feed.example)"]])
+        #expect(screen.stories.flatMap(\.stories).map(\.sources) == [["NRK"], ["feed.example"]])
+        #expect(screen.stories.flatMap(\.stories).map(\.source) == ["NRK", "NRK (feed.example)"])
     }
 }
 
@@ -390,7 +391,9 @@ private final class FakeWeb: URLProtocol {
         }
         #expect(brief.news.map(\.title) == first + second.prefix(2))
         #expect(brief.news[2].text == "one.example" && brief.news[2].others == [Report(title: "«Broen åpner mandag».", text: "two.example", source: "Two", address: sources[1].url, link: URL(string: "https://two.example/a"))])
-        #expect(BriefScreen(brief, language: .original).stories.flatMap(\.stories).first { $0.id == 2 }?.sources == ["One (one.example)", "Two (two.example)"])
+        let merged = BriefScreen(brief, language: .original).stories.flatMap(\.stories).first { $0.id == 2 }
+        #expect(merged?.sources == ["one.example", "two.example"])
+        #expect(merged?.source == "One (one.example)" && merged?.others.map(\.name) == ["Two (two.example)"])
     }
 
     @Test func mergesTheSameStoryButNotSimilarOnes() async throws {
