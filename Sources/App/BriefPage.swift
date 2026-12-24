@@ -38,6 +38,9 @@ struct BriefPage: View {
     let runner: BriefRunner
     let open: (BriefPart) -> Void
     @State private var width: CGFloat = 964
+    @State private var height: CGFloat = 748
+    /// The date and the thick line above the columns, and a margin below them.
+    private static let aroundColumns: CGFloat = 84
 
     var body: some View {
         let isNarrow = width < Self.narrow
@@ -54,18 +57,19 @@ struct BriefPage: View {
                         }
                         main(isNarrow: true).padding(.top, 18)
                         if !screen.inShort.isEmpty { Hairline().padding(.bottom, 20) }
-                        inShort
+                        inShort(screen.inShort.count)
                     }
                 } else {
                     HStack(alignment: .top, spacing: 0) {
                         main(isNarrow: false).padding(.top, 22).padding(.trailing, 30).frame(maxWidth: .infinity, alignment: .topLeading)
                         Hairline(isVertical: true)
-                        VStack(alignment: .leading, spacing: 0) {
-                            dayAndAlert
-                            if (hasDay || screen.alertCount > 0) && !screen.inShort.isEmpty { Hairline().padding(.vertical, 20) }
-                            inShort
+                        // As many short headlines as the window has room for, so that the link to all stories is in sight.
+                        WithHeight(height: height - Self.aroundColumns) {
+                            ViewThatFits(in: .vertical) {
+                                ForEach((1...max(screen.inShort.count, 1)).reversed(), id: \.self) { rail(shortCount: $0) }
+                            }
                         }
-                        .padding(.top, 22).padding(.leading, 26).frame(width: 251, alignment: .topLeading)
+                        .frame(width: 251, alignment: .topLeading)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -79,6 +83,18 @@ struct BriefPage: View {
             .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+    }
+
+    private func rail(shortCount: Int) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            dayAndAlert
+            if (hasDay || screen.alertCount > 0) && !screen.inShort.isEmpty { Hairline().padding(.vertical, 20) }
+            inShort(shortCount)
+        }
+        .padding(.top, 22).padding(.leading, 26)
+        // Drops a headline instead of cutting lines off.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var hasDay: Bool { !screen.entries.isEmpty }
@@ -150,11 +166,11 @@ struct BriefPage: View {
         }
     }
 
-    @ViewBuilder private var inShort: some View {
+    @ViewBuilder private func inShort(_ count: Int) -> some View {
         if !screen.inShort.isEmpty {
             VStack(alignment: .leading, spacing: 18) {
                 Text("In short").type(13, 18, .semibold).accessibilityAddTraits(.isHeader).padding(.bottom, -6)
-                ForEach(screen.inShort) { StoryButton(story: $0, size: .short) }
+                ForEach(screen.inShort.prefix(count)) { StoryButton(story: $0, size: .short) }
                 PageLink(title: "All \(screen.storyCount) stories") { open(.stories) }
             }
         }
@@ -199,6 +215,19 @@ struct BriefPartPage: View {
             }
             .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: .infinity)
         }
+    }
+}
+
+/// Offers its content this height. A scroll view offers none, so nothing could adapt to the window.
+private struct WithHeight: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(.init(width: proposal.width, height: height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: .init(width: bounds.width, height: height))
     }
 }
 

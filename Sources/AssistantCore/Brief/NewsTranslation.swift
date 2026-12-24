@@ -14,6 +14,39 @@ public struct TranslatedText: Codable, Sendable, Equatable {
     public var text: String?
 }
 
+/// Norwegian terms that stay as they are, because their translation says something else. Only terms that were seen to go wrong.
+enum KeptTerm: String, CaseIterable {
+    /// The state's fixed electricity price, which became "Norway Prize".
+    case norgespris = "Norgespris"
+    /// 23 December, which became "Christmas Eve".
+    case lilleJulaften = "lille julaften"
+
+    /// The translation leaves an unknown name alone. Quotation marks and tags did not help.
+    private var name: String {
+        switch self {
+        case .norgespris: "Zorvex"
+        case .lilleJulaften: "Zorvil"
+        }
+    }
+
+    static func hide(in text: String) -> String {
+        allCases.reduce(text) {
+            $0.replacingOccurrences(of: "\\b\($1.rawValue)(en)?\\b", with: $1.name, options: [.regularExpression, .caseInsensitive])
+        }
+    }
+
+    /// Nil when the translation lost a term.
+    static func restore(_ translation: String, for original: String) -> String? {
+        let hidden = hide(in: original)
+        var text = translation
+        for term in allCases where hidden.contains(term.name) {
+            guard text.contains(term.name) else { return nil }
+            text.replace(term.name, with: term.rawValue)
+        }
+        return text
+    }
+}
+
 /// Translates Norwegian news on this Mac. Each text is a request of its own, so a text can only spoil its own translation.
 public struct NewsTranslator: Sendable {
     public typealias Translate = @Sendable ([String]) async throws -> [String]
@@ -56,12 +89,13 @@ public struct NewsTranslator: Sendable {
 
     public func translate(_ lines: [NewsLine]) async throws -> [TranslatedText] {
         let texts = lines.flatMap { [$0.title, $0.text ?? ""] }
-        let sent = texts.filter { !$0.isEmpty }
+        let sent = texts.filter { !$0.isEmpty }.map(KeptTerm.hide)
         let answers = try await translate(sent)
         try Task.checkCancellation()
         guard answers.count == sent.count else { throw CancellationError() }
         var rest = answers[...]
-        let results = texts.map { $0.isEmpty ? "" : WebText.cleaned(rest.removeFirst()) }
+        // A term that got lost leaves no translation, which fails the check below.
+        let results = texts.map { $0.isEmpty ? "" : KeptTerm.restore(WebText.cleaned(rest.removeFirst()), for: $0) ?? "" }
         return lines.indices.map { line in
             let own = line * 2...line * 2 + 1
             guard own.allSatisfy({ Self.isPlausible(results[$0], for: texts[$0]) }) else { return TranslatedText() }

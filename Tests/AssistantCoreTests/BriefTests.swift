@@ -660,9 +660,11 @@ private final class FakeWeb: URLProtocol {
 
     @Test func theFirstScreenIsShortAndNothingIsLost() {
         let topics = NewsTopic.allCases.filter { $0 != .officialWarnings }
-        let news = (0..<200).map { line("Sak\($0) ord\($0)abc", "S\($0 % 7)", $0 % 3 == 0 ? topics[$0 % topics.count] : nil, alsoIn: $0 % 20 == 0 ? ["X"] : nil) }
+        let news = (0..<200).map { line("Sak\($0) ord\($0)abc", "S\($0 % 7)", $0 % 3 == 0 ? topics[$0 % topics.count] : nil, hoursAgo: 1 + Double($0) / 100, alsoIn: $0 % 20 == 0 ? ["X"] : nil) }
         let warnings = (0..<30).map { line($0 % 2 == 0 ? "Gale Force, A\($0)" : "Snow, yellow level, Place\($0)", "MET", .officialWarnings) }
-        let all = brief(warnings + news), overview = BriefOverview(all)
+        var all = brief(warnings + news)
+        for index in warnings.count..<all.news.count { all.news[index].text = "Tekst" }
+        let overview = BriefOverview(all)
         #expect(overview.shown.count == 1 + 1 + 4 + 3 && Set(overview.shown).count == 9)
         #expect(overview.alertsOnLand.count == 15 && overview.alertsAtSea.count == 15)
         // The lead and the grid are about different topics, and general news from several sources gets one place.
@@ -757,6 +759,19 @@ private final class FakeWeb: URLProtocol {
         let texts = try await translator.translate([line("En", "a"), line("7 biler"), line("To", nil), line("Siste", "b")])
         #expect(texts == [.init(title: "EN En", text: "EN a"), .init(), .init(), .init(title: "EN Siste", text: "EN b")])
         await #expect(throws: (any Error).self) { try await NewsTranslator { _ in [] }.translate([line("En")]) }
+    }
+
+    @Test func someTermsStayNorwegian() async throws {
+        let asked = Mutex<[String]>([])
+        let translator = NewsTranslator { texts in
+            asked.withLock { $0 = texts }
+            return texts.map { $0.hasPrefix("Mist") ? "Lost" : "EN \($0)" }
+        }
+        let texts = try await translator.translate([line("Nå kan du sjekke Norgespris 2027", "Norgesprisen og norgespris"), line("Stenger Lille julaften"),
+                                                    line("Mister norgespris"), line("Norgespriser")])
+        #expect(texts.map(\.title) == ["EN Nå kan du sjekke Norgespris 2027", "EN Stenger lille julaften", nil, "EN Norgespriser"])
+        #expect(texts[0].text == "EN Norgespris og Norgespris")
+        #expect(asked.withLock { !$0.joined().contains(#/(?i)norgespris(en)?\b|julaften/#) })
     }
 
     @Test func translatesTheGivenLinesOnceAndOnlyNorwegian() {
