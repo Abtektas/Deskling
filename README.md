@@ -1,3 +1,5 @@
+![Deskling, a small desk with a face and a seedling on top. It chats, finds files and makes a Morning Brief.](art/banner.png)
+
 # Deskling
 
 A small macOS chat app for Apple's on-device model, through the Foundation Models framework. The model runs only on your Mac. It is an experiment to see what that model can and cannot do.
@@ -159,6 +161,7 @@ Known weaknesses:
 | `Sources/Probe` | Command-line test of the real model |
 | `Sources/FakeMac` | Fake Mac actions for the probe and the unit tests |
 | `Tests` | Unit tests, which do not need the model |
+| `art` | Sources of the app icon and the picture above |
 | `scripts/build-app.sh` | Builds and signs the app, and sets its name |
 
 ```bash

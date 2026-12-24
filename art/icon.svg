@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><title>Deskling</title><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F8068"/><stop offset="1" stop-color="#174A3D"/></linearGradient></defs>
+<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#g)"/>
+<ellipse cx="512" cy="802" rx="270" ry="24" fill="#0D2F26" opacity=".45"/>
+<g transform="translate(212 200)">
+<path d="M300 236C300 190 298 160 300 128" fill="none" stroke="#7FC152" stroke-width="24" stroke-linecap="round"/>
+<path d="M300 150C214 156 166 112 158 38C240 34 298 76 300 150Z" fill="#A9DB6E"/>
+<path d="M300 132C304 72 350 34 424 42C422 106 376 142 300 132Z" fill="#7FC152"/>
+<path d="M96 430H172V572Q172 600 144 600H124Q96 600 96 572Z" fill="#EBD3A6"/>
+<path d="M428 430H504V572Q504 600 476 600H456Q428 600 428 572Z" fill="#EBD3A6"/>
+
+<rect x="30" y="222" width="540" height="270" rx="76" fill="#FFF4DC"/>
+<path d="M30 298Q30 222 106 222H494Q570 222 570 298Z" fill="#fff"/>
+<circle cx="196" cy="340" r="35" fill="#12352C"/><circle cx="404" cy="340" r="35" fill="#12352C"/>
+<circle cx="208" cy="327" r="12" fill="#fff"/><circle cx="416" cy="327" r="12" fill="#fff"/>
+<path d="M248 392Q300 446 352 392" fill="none" stroke="#12352C" stroke-width="22" stroke-linecap="round"/>
+<circle cx="126" cy="402" r="24" fill="#FFB9A0"/><circle cx="474" cy="402" r="24" fill="#FFB9A0"/></g></svg>

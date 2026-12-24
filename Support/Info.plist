@@ -4,6 +4,7 @@
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleExecutable</key><string>@APP_NAME@</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleIdentifier</key><string>local.@APP_NAME@</string>
     <key>CFBundleName</key><string>@APP_NAME@</string>
     <key>CFBundlePackageType</key><string>APPL</string>
