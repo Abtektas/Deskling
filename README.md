@@ -20,7 +20,7 @@ The brief is made at the time you set. If the app was closed, or the Mac was off
 
 To get the brief without opening the app yourself, turn on "Open this app at login" in the brief's settings. It is off by default, and macOS lists it in System Settings > General > Login Items, where you can also turn it off. Keep the app in one place for this, for example with `./scripts/build-app.sh ~/Applications`. The model is not used here: each news item shows the publisher's own title, text and link.
 
-The first screen looks like the front page of a newspaper and is meant to be read in half a minute: one lead story, four more from different topics, and three short ones from the last 24 hours. Beside them are today's events and reminders, and the most important official warning for land. All warnings and all stories are one click away. A click on a story shows its whole text and copies its link.
+The first screen looks like the front page of a newspaper and is meant to be read in half a minute: one lead story, four more from different topics, and three short ones from the last 24 hours. Beside them are today's events, up to 200 reminders, and the most important official warning for land. All warnings and all stories are one click away. A click on a story shows its whole text and copies its link.
 
 **Official warnings** come from MET Norway (every current one) and Varsom (up to three days old). They cover the whole country, not only where you are. Those for ships and boats are on the page with all warnings. If any are left out, because they are older or there are more than 200, the brief says how many. The brief is made once a day, so a later warning is not in it: check met.no and varsom.no before a trip.
 
@@ -37,7 +37,7 @@ Tested only on an M4 Mac with macOS 27.3, including the app's windows and permis
 
 - M1, and macOS 26, where the model's context window is 4,096 tokens instead of 8,192
 - VoiceOver, larger system text, and opening the ready-made prompts from the menu next to the message field
-- Morning Brief: the notification appearing on screen, opening the brief by clicking it, waking from real sleep, opening at a real login, and the download of the translation languages
+- Morning Brief: the notification appearing on screen, opening the brief by clicking it, waking from real sleep, opening after a real restart, and the download of the translation languages
 
 ## Build
 
@@ -72,10 +72,10 @@ The app itself uses the network only for Morning Brief, and not while that is of
 
 ## Safety
 
-- Opening a file and creating a reminder need your click in the app. The code enforces this, not the prompt.
+- Opening a file and creating a reminder need your click in the app. The code enforces this, not the prompt. A long path or title has to be read to its end before you can allow it.
 - Opening an installed app, searching files, showing a file in Finder and reading the system status run without a click.
 - There is no shell tool, and no tool that deletes, moves or overwrites files.
-- Only common documents and media are opened. A folder is shown in Finder. Scripts, source code, link files, aliases, installers, web pages and unknown types are only shown in Finder.
+- Only common documents and media are opened. A folder that you allow is selected in Finder, not opened. Scripts, source code, link files, aliases, installers, web pages and unknown types are only shown in Finder.
 - A document is opened by its usual app. A flaw in that app, or a macro in an old Office file, is outside what this app can check.
 - Links in replies are shown as text and cannot be clicked.
 - News text is untrusted. It is shown as plain text, never reaches the model or a tool, and its links cannot be clicked. The full address of a link shows when you point at "Copy link".
