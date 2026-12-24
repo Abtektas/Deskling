@@ -124,17 +124,30 @@ public enum FeedParser {
         return (WebText.plain(reader.title).replacingOccurrences(of: "\n", with: " "), reader.items)
     }
 
+    /// Counts as it grows, so that many small parts cost no more than one large one.
+    private struct Field {
+        var text = ""
+        private var room = maxField
+        mutating func add(_ part: String) {
+            guard room > 0 else { return }
+            let part = part.limited(to: room)
+            room -= part.unicodeScalars.count
+            text += part
+        }
+    }
+
     private final class Reader: NSObject, XMLParserDelegate {
         let limit: Int
         let isStopped: () -> Bool
         var items: [FeedItem] = []
-        var title = ""
+        var title: String { feedTitle.text }
+        private var feedTitle = Field()
         var isFeed = false
         var isFull = false
         private var path: [String] = []
         /// Depth of the open item, and the text of its direct children.
         private var itemDepth: Int?
-        private var fields: [String: String] = [:]
+        private var fields: [String: Field] = [:]
 
         init(limit: Int, isStopped: @escaping () -> Bool) { (self.limit, self.isStopped) = (limit, isStopped) }
 
@@ -148,17 +161,15 @@ public enum FeedParser {
                 fields = [:]
             } else if name == "link", path.count - 1 == itemDepth, let address = attributes["href"],
                       attributes["rel"] ?? "alternate" == "alternate" {
-                fields["link"] = address
+                fields["link"] = Field()
+                fields["link"]?.add(address)
             }
         }
 
         private func add(_ text: String) {
-            if path == ["feed", "title"] || path.dropFirst() == ["channel", "title"], title.utf8.count < maxField {
-                title += text.limited(to: maxField)
-            }
+            if path == ["feed", "title"] || path.dropFirst() == ["channel", "title"] { feedTitle.add(text) }
             guard let itemDepth, path.count > itemDepth else { return }
-            let field = path[itemDepth]
-            if fields[field, default: ""].utf8.count < maxField { fields[field, default: ""] += text.limited(to: maxField) }
+            fields[path[itemDepth], default: Field()].add(text)
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) { add(string) }
@@ -168,12 +179,12 @@ public enum FeedParser {
             defer { path.removeLast() }
             guard path.count == itemDepth else { return }
             itemDepth = nil
-            let title = WebText.plain(fields["title"] ?? "").replacingOccurrences(of: "\n", with: " ")
+            let title = WebText.plain(fields["title"]?.text ?? "").replacingOccurrences(of: "\n", with: " ")
             guard !title.isEmpty else { return }
-            let bodies = ["description", "summary", "content", "content:encoded"].compactMap { fields[$0] }
-            let body = bodies.map(WebText.plain).first { !$0.isEmpty } ?? ""
-            let link = (fields["link"]?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { URL(string: $0) }
-            let date = ["pubDate", "published", "updated", "dc:date"].lazy.compactMap { self.fields[$0] }.compactMap(WebText.date).first
+            let bodies = ["description", "summary", "content", "content:encoded"].compactMap { fields[$0]?.text }
+            let body = bodies.lazy.map(WebText.plain).first { !$0.isEmpty } ?? ""
+            let link = (fields["link"]?.text.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { URL(string: $0) }
+            let date = ["pubDate", "published", "updated", "dc:date"].lazy.compactMap { self.fields[$0]?.text }.compactMap(WebText.date).first
             items.append(FeedItem(title: title.limited(to: maxTitle), text: body,
                                   link: link.flatMap { WebLoader.isPlain($0) ? $0 : nil }, date: date))
             if items.count == limit {

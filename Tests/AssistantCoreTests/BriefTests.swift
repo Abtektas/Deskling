@@ -57,7 +57,7 @@ private func items(_ data: Data) throws -> [FeedItem] { try FeedParser.feed(in: 
         let many = try items(rss((1...200).map { item("n\($0)") }.joined()))
         #expect(many.count == 20)
         let long = try #require(try items(rss(item(String(repeating: "t", count: 5_000), String(repeating: "word ", count: 9_000)))).first)
-        #expect(long.title.count == FeedParser.maxTitle && long.text.count <= 2 * FeedParser.maxField)
+        #expect(long.title.count == FeedParser.maxTitle && long.text.count <= FeedParser.maxField)
     }
 
     @Test func cleansLinksAndHiddenCharacters() throws {
@@ -102,6 +102,18 @@ private func items(_ data: Data) throws -> [FeedItem] { try FeedParser.feed(in: 
         ("<meta name=\"description\" content=\"&lt;b&gt;Bold&lt;/b&gt;\u{202E} text\">", "<b>Bold</b> text"),
     ] as [(String, String?)])
     func readsThePagesOwnSummary(html: String, expected: String?) { #expect(WebText.pageSummary(in: html) == expected) }
+
+    @Test(arguments: [
+        ("a<br/>b<P class='x'>c</p>d<pre>e</pre>", "a\nb\nc\nde"), ("a<!-- <b> -->b<STYLE>x</style >c", "a b c"), ("5 < 6", "5 < 6"),
+        ("a<script>never closed", "a"), ("a<", "a<"), ("<>a</>", "a"), ("æ<b>ø</b>å", "æøå"),
+    ])
+    func removesTags(html: String, text: String) { #expect(WebText.plain(html) == text) }
+
+    @Test func aFieldFullOfOpenTagsIsReadQuickly() throws {
+        let field = String(repeating: "<", count: FeedParser.maxField)
+        let took = try ContinuousClock().measure { _ = try items(rss((1...20).map { item("T\($0)", field + "]]><![CDATA[" + field) }.joined())) }
+        #expect(took < .seconds(2))
+    }
 
     @Test func hostilePagesAreReadQuickly() {
         let start = ContinuousClock.now
@@ -372,8 +384,8 @@ private final class FakeWeb: URLProtocol {
         let marks = "a" + String(repeating: "\u{345}", count: 100_000)
         let feed = try FeedParser.feed(in: Data("<rss><channel><title>\(marks)</title>\(item(marks, marks))</channel></rss>".utf8), limit: 5)
         let found = try #require(feed.items.first)
-        #expect(found.title.unicodeScalars.count <= FeedParser.maxTitle && found.text.unicodeScalars.count <= 2 * FeedParser.maxField)
-        #expect(feed.title.unicodeScalars.count <= 2 * FeedParser.maxField)
+        #expect(found.title.unicodeScalars.count <= FeedParser.maxTitle && found.text.unicodeScalars.count <= FeedParser.maxField)
+        #expect(feed.title.unicodeScalars.count <= FeedParser.maxField)
         #expect(try #require(WebText.shown(found.text, title: "T")).unicodeScalars.count <= 601)
     }
 

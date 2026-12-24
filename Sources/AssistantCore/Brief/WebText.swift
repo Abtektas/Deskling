@@ -56,15 +56,46 @@ enum WebText {
     /// Removes markup without a browser engine, which could load images and run scripts.
     static func plain(_ html: String) -> String {
         // In HTML a line break in the file is only a space. Tags make the paragraphs.
-        var text = html.split(whereSeparator: \.isNewline).joined(separator: " ")
-        for (pattern, replacement) in [
-            ("(?is)<(script|style)\\b.*?</\\1\\s*>", " "), ("(?s)<!--.*?-->", " "),
-            ("(?i)</?(p|br|div|li|ul|ol|h[1-6]|blockquote)\\b[^>]*>", "\n"), ("<[^>]*>", ""),
-        ] {
-            text = text.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression)
+        cleaned(unescaped(withoutTags(html.split(whereSeparator: \.isNewline).joined(separator: " "))))
+    }
+
+    private static let blocks: Set<String> = ["p", "br", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote"]
+
+    /// One pass that never goes back, so the time grows only with the length. Works on bytes: all markup is ASCII.
+    /// As in a browser, a comment or script that never ends hides the rest.
+    private static func withoutTags(_ html: String) -> String {
+        let bytes = Array(html.utf8)
+        var kept: [UInt8] = [], next = 0
+        func lower(_ byte: UInt8) -> UInt8 { (65...90).contains(byte) ? byte + 32 : byte }
+        func find(_ text: String, from start: Int) -> Int? {
+            let text = Array(text.utf8)
+            guard start + text.count <= bytes.count else { return nil }
+            return (start...bytes.count - text.count).first { at in text.indices.allSatisfy { lower(bytes[at + $0]) == text[$0] } }
         }
-        text = unescaped(text)
-        return cleaned(text)
+        while let open = bytes[next...].firstIndex(of: UInt8(ascii: "<")) {
+            kept += bytes[next..<open]
+            if bytes[open...].starts(with: Array("<!--".utf8)) {
+                guard let end = find("-->", from: open + 4) else { return String(decoding: kept, as: UTF8.self) }
+                kept.append(UInt8(ascii: " "))
+                next = end + 3
+                continue
+            }
+            guard let close = bytes[open...].firstIndex(of: UInt8(ascii: ">")) else {
+                next = open
+                break
+            }
+            let isEnd = bytes[open + 1] == UInt8(ascii: "/")
+            let name = String(decoding: bytes[(open + (isEnd ? 2 : 1))...].prefix(11).map(lower).prefix { (97...122).contains($0) || (48...57).contains($0) }, as: UTF8.self)
+            next = close + 1
+            if !isEnd && ["script", "style"].contains(name) {
+                guard let end = find("</" + name, from: next), let last = bytes[end...].firstIndex(of: UInt8(ascii: ">")) else {
+                    return String(decoding: kept, as: UTF8.self)
+                }
+                kept.append(UInt8(ascii: " "))
+                next = last + 1
+            } else if blocks.contains(name) { kept.append(UInt8(ascii: "\n")) }
+        }
+        return String(decoding: kept + bytes[next...], as: UTF8.self)
     }
 
     /// Without hidden and text-direction characters, extra spaces and empty lines.
