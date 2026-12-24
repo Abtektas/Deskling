@@ -57,7 +57,13 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
     func set(isOn: Bool, hour: Int, minute: Int) {
         let wasOn = schedule.isOn
         schedule.set(isOn: isOn, hour: hour, minute: minute, at: .now)
-        if !isOn { work?.cancel() }
+        if !isOn {
+            work?.cancel()
+            translation?.cancel()
+            // The schedule and the sources stay for the next time.
+            contents.latest = nil
+            save()
+        }
         timer.recheck()
         guard isOn && !wasOn else { return }
         // Asked now, while the user is here. A brief itself never waits for a permission dialog.
@@ -79,6 +85,14 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
         contents.language = language
         save()
         translateTheRest()
+    }
+
+    /// The day is not saved, so it is read again each time the brief is shown.
+    func readDay() async {
+        guard var brief = contents.latest else { return }
+        await brief.readDay()
+        guard contents.latest?.date == brief.date else { return }
+        contents.latest?.takeDay(from: brief)
     }
 
     /// The user sees each part as soon as it is ready. Also continues after the app was closed in between.

@@ -53,13 +53,34 @@ public struct Brief: Codable, Sendable, Equatable {
     }
 
     public var date: Date
-    public var events: [Event] = []
-    public var reminders: [Reminder] = []
+    /// The user's own day is only in memory. macOS guards it with a permission, and a saved copy would go around that.
+    public private(set) var events: [Event] = []
+    public private(set) var reminders: [Reminder] = []
+    /// What could not be read or shown of the day.
+    public private(set) var dayProblems: [String] = []
     public var news: [NewsLine] = []
     /// What could not be read, for the user.
     public var problems: [String] = []
     /// How many official warnings were read but are not in the brief.
     public var warningsLeftOut: Int?
+
+    /// Without the day. Older files that hold it can still be read.
+    private enum CodingKeys: CodingKey { case date, news, problems, warningsLeftOut }
+
+    /// Reads the day of the brief again, also after a restart.
+    public mutating func readDay(from day: any BriefDay = SystemBriefDay()) async {
+        let events = await day.events(on: date), reminders = await day.reminders(on: date)
+        dayProblems = []
+        if events == nil { dayProblems.append(String(localized: "No access to Calendar. You can allow it in System Settings > Privacy & Security.")) }
+        if reminders == nil { dayProblems.append(String(localized: "No access to Reminders. You can allow it in System Settings > Privacy & Security.")) }
+        self.events = events ?? []
+        self.reminders = reminders ?? []
+    }
+
+    /// For a brief whose news changed while the day was read.
+    public mutating func takeDay(from other: Brief) {
+        (events, reminders, dayProblems) = (other.events, other.reminders, other.dayProblems)
+    }
 }
 
 /// Today's events and reminders. Their contents are only listed: neither the model nor the network sees them.
@@ -97,12 +118,7 @@ public struct BriefMaker: Sendable {
     /// `noConnection` instead when no source at all could be reached.
     public func make(now: Date = .now, mustConnect: Bool = false) async throws -> Brief {
         var brief = Brief(date: now)
-        if let events = await day.events(on: now) { brief.events = events } else {
-            brief.problems.append(String(localized: "No access to Calendar. You can allow it in System Settings > Privacy & Security."))
-        }
-        if let reminders = await day.reminders(on: now) { brief.reminders = reminders } else {
-            brief.problems.append(String(localized: "No access to Reminders. You can allow it in System Settings > Privacy & Security."))
-        }
+        await brief.readDay(from: day)
         let results = await inParallel(sources) { source -> Result<[FeedItem], any Error> in
             do {
                 let limit = BriefSource.warnings.contains(source) ? Self.warningsRead : itemsPerSource

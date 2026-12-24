@@ -68,7 +68,7 @@ The app itself uses the network only for Morning Brief, and not while that is of
 - It connects to the feeds you chose. When a feed item has no text, or only a cut-off one, it also reads the summary of that article's page, for at most 10 pages per brief.
 - Those websites see your IP address, the app's name and version, and the macOS network library's version. No cookies or identifiers are sent, and never your events, reminders or conversations.
 - Translation happens on this Mac. Only macOS itself connects, to Apple, if you let it download the languages.
-- The latest brief, with its events and reminders, is stored unencrypted in the same folder, together with your sources.
+- The latest brief is stored unencrypted in the same folder, together with your sources, but without your events and reminders. Those are read again each time the brief is shown. Turning the brief off deletes the stored brief and keeps your sources.
 
 ## Safety
 

@@ -326,7 +326,7 @@ private final class FakeWeb: URLProtocol {
 
     @Test func deniedAccessAndAnEmptyDayLookDifferent() async throws {
         let denied = try await make(.init(isAllowed: false)) { _, _ in rss(item("ok")) }
-        #expect(denied.problems.count == 2 && denied.problems[0].contains("Calendar") && denied.problems[1].contains("Reminders"))
+        #expect(denied.dayProblems.count == 2 && denied.dayProblems[0].contains("Calendar") && denied.dayProblems[1].contains("Reminders"))
         let empty = try await make(.init(isEmpty: true)) { _, _ in rss("") }
         #expect(empty.events.isEmpty && empty.reminders.isEmpty && empty.problems == ["One (one.example) has no news right now.", "Two (two.example) has no news right now."])
     }
@@ -756,20 +756,56 @@ private final class FakeWeb: URLProtocol {
         #expect(overview.lead == 2 && overview.grid == [4, 0] && overview.inShort.isEmpty)
     }
 
-    @Test func theScreenGetsEverythingReady() {
+    private struct Day: BriefDay {
+        var events: [Brief.Event] = [], reminders: [Brief.Reminder] = []
+        func events(on day: Date) async -> [Brief.Event]? { events }
+        func reminders(on day: Date) async -> [Brief.Reminder]? { reminders }
+    }
+
+    @Test func theDayIsNeverSavedAndAnOldCopyIsRemoved() async throws {
+        let store = BriefStore(directory: .temporaryDirectory.appending(path: UUID().uuidString)), file = store.directory.appending(path: "brief.json")
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        let day = Day(events: [.init(title: "Private visit", start: .now, isAllDay: false)], reminders: [.init(title: "Private note", due: .now, isOverdue: false)])
+        var contents = BriefStore.Contents()
+        contents.schedule.set(isOn: true, hour: 0, minute: 0, at: .now - 2 * 86400)
+        contents.schedule.markHandled(at: .now)
+        contents.latest = brief([line("News", "A")])
+        await contents.latest?.readDay(from: day)
+        #expect(contents.latest?.events.count == 1 && contents.latest?.reminders.count == 1)
+        try store.save(contents)
+        #expect(try !String(contentsOf: file, encoding: .utf8).contains("Private"))
+
+        // As an earlier version wrote it.
+        var old = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        var latest = try #require(old["latest"] as? [String: Any])
+        latest["events"] = [["title": "Private visit", "start": 0, "isAllDay": false]]
+        latest["reminders"] = [["title": "Private note", "due": 0, "isOverdue": true]]
+        old["latest"] = latest
+        try JSONSerialization.data(withJSONObject: old).write(to: file)
+        var loaded = store.load()
+        #expect(loaded.latest?.news.map(\.title) == ["News"])
+        #expect(loaded.schedule == contents.schedule && !loaded.schedule.isDue(at: .now))
+        #expect(try !String(contentsOf: file, encoding: .utf8).contains("Private"))
+        await loaded.latest?.readDay(from: day)
+        let screen = BriefScreen(try #require(loaded.latest), language: .original)
+        #expect(screen.entries.map(\.title) == ["Private visit", "Private note"])
+    }
+
+    @Test func theScreenGetsEverythingReady() async {
         var all = brief([line("Broen er stengt", "A", .transport, hoursAgo: 2, alsoIn: ["B"]), line("Tall 5", "B"), line("Snow, yellow level, East", "MET", .officialWarnings),
                          line("Gale Force, A5", "MET", .officialWarnings), line("Plain", "C")])
         for index in 0...1 { all.news[index].isNorwegian = true }
         all.news[0].english = TranslatedText(title: "The bridge is closed", text: nil)
         all.news[1].english = TranslatedText(title: nil, text: nil)
         let due = Brief.Reminder(title: "Water", due: all.date, isOverdue: false), late = Brief.Reminder(title: "Water", due: all.date, isOverdue: true)
-        all.events = [Brief.Event(title: "Visit", start: all.date, isAllDay: false), Brief.Event(title: "Day", start: all.date, isAllDay: true)]
-        all.reminders = [due, late, due]
+        let day = Day(events: [Brief.Event(title: "Visit", start: all.date, isAllDay: false), Brief.Event(title: "Day", start: all.date, isAllDay: true)], reminders: [due, late, due])
+        await all.readDay(from: day)
         all.problems = ["A could not be read."]
         all.warningsLeftOut = 4
         let screen = BriefScreen(all, language: .english)
-        #expect(screen.entries == [.init(kind: .at(all.date), title: "Visit"), .init(kind: .allDay, title: "Day"),
-                                   .init(kind: .reminder(isOverdue: false), title: "Water", count: 2), .init(kind: .reminder(isOverdue: true), title: "Water")])
+        let entries: [BriefScreen.Entry] = [.init(kind: .at(all.date), title: "Visit"), .init(kind: .allDay, title: "Day"),
+                                   .init(kind: .reminder(isOverdue: false), title: "Water", count: 2), .init(kind: .reminder(isOverdue: true), title: "Water")]
+        #expect(screen.entries == entries)
         #expect(screen.storyCount == 3 && screen.hasTranslations && screen.alert?.id == 2)
         #expect(screen.alerts.map(\.id) == [.onLand, .atSea] && screen.stories.map(\.id) == [.topic(.transport), .source("B", address: nil), .source("C", address: nil)])
         #expect(screen.nextEvent(after: all.date - 60)?.title == "Visit" && screen.nextEvent(after: all.date) == nil)
@@ -779,7 +815,8 @@ private final class FakeWeb: URLProtocol {
         #expect(bridge?.shown.title == "The bridge is closed" && bridge?.original.title == "Broen er stengt")
         #expect(bridge?.sources == ["A", "B"] && bridge?.age == "2 h ago" && bridge?.translation == .translated)
         // A translation that failed its check is never shown.
-        #expect(screen.stories.flatMap(\.stories).first { $0.id == 1 }.map { $0.shown.title == "Tall 5" && $0.translation == .missing } == true)
+        let failed = screen.stories.flatMap(\.stories).first { $0.id == 1 }
+        #expect(failed?.shown.title == "Tall 5" && failed?.translation == .missing)
         #expect(BriefScreen(all, language: .original).stories.first?.stories.first?.shown.title == "Broen er stengt")
         let ages: [(TimeInterval, String?)] = [(-60, nil), (5, "1 min ago"), (3540, "59 min ago"), (3600, "1 h ago"), (169_200, "47 h ago"), (259_200, "3 days ago")]
         for (seconds, age) in ages { #expect(BriefScreen.age(from: all.date - seconds, to: all.date) == age) }

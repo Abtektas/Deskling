@@ -101,7 +101,7 @@ public struct BriefScreen: Sendable, Equatable {
             }
         storyCount = newest.count
         hasTranslations = all.contains { $0.translation == .translated }
-        problems = brief.problems
+        problems = brief.dayProblems + brief.problems
         alertsLeftOut = brief.warningsLeftOut ?? 0
     }
 

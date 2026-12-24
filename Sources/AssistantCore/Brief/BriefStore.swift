@@ -36,7 +36,10 @@ public struct BriefStore: Sendable {
     private var file: URL { directory.appending(path: "brief.json") }
 
     public func load() -> Contents {
-        (try? JSONDecoder().decode(Contents.self, from: Data(contentsOf: file))) ?? Contents()
+        guard let data = try? Data(contentsOf: file), let contents = try? JSONDecoder().decode(Contents.self, from: data) else { return Contents() }
+        // Earlier versions saved the day's events and reminders too.
+        if [#""events":"#, #""reminders":"#].contains(where: { data.range(of: Data($0.utf8)) != nil }) { try? save(contents) }
+        return contents
     }
 
     public func save(_ contents: Contents) throws {

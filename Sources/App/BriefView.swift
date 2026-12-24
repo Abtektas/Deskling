@@ -42,6 +42,7 @@ struct BriefView: View {
                 Button("Settings…", systemImage: "gearshape") { isShowingSettings = true }.help("Settings…")
             }
         }
+        .task(id: runner.contents.latest?.date) { await runner.readDay() }
         .task(id: runner.schedule) { await runner.checkNotifications() }
         .sheet(isPresented: $isShowingSettings) { BriefSettingsView(runner: runner) }
     }
