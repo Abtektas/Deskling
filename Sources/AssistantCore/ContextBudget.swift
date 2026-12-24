@@ -36,10 +36,10 @@ public enum ContextBudget {
         return kept.reversed()
     }
 
-    /// Shortens text to a character limit and says so, since the model must know the data is partial.
+    /// Shortens text to a limit in Unicode scalars and says so, since the model must know the data is partial.
     public static func truncated(_ text: String, limit: Int = 900) -> String {
         let marker = "… [truncated]"
-        guard text.count > limit else { return text }
-        return text.prefix(max(0, limit - marker.count)) + marker
+        guard text.unicodeScalars.count > limit else { return text }
+        return text.limited(to: max(0, limit - marker.unicodeScalars.count)) + marker
     }
 }

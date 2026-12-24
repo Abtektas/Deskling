@@ -45,7 +45,7 @@ public struct Conversation: Codable, Identifiable, Sendable, Equatable {
     public var title: String? {
         if let customTitle { return customTitle }
         guard let line = turns.first?.prompt.split(whereSeparator: \.isNewline).first else { return nil }
-        return line.count > 40 ? line.prefix(40) + "…" : String(line)
+        return line.unicodeScalars.count > 40 ? String(line).limited(to: 40) + "…" : String(line)
     }
 
     /// An empty name goes back to the first line of the first prompt.

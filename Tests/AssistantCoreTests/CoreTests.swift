@@ -72,6 +72,19 @@ private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
         #expect(await mac.reminders.isEmpty)
     }
 
+    @Test func combiningMarksNeitherHideLengthNorPileUpInATitle() async throws {
+        let (executor, mac, recorder) = makeExecutor(accepting: true)
+        let many = String(repeating: "e\u{301}", count: ToolExecutor.maxTitle), pile = "a" + String(repeating: "\u{301}", count: 20)
+        #expect(try await executor.createReminder(title: many, due: nil, arguments: "{}").contains("too long"))
+        #expect(try await executor.createReminder(title: pile, due: nil, arguments: "{}").contains("too many marks"))
+        #expect(await recorder.requests.isEmpty)
+        #expect(await mac.reminders.isEmpty)
+        // Marks that languages and emoji really use.
+        for title in ["Ringe tannlegen", "Tie\u{302}\u{301}ng Vie\u{323}\u{302}t", "ที่นี่", "שָׁלוֹם", "1️⃣ ❤️ 👨‍👩‍👧"] {
+            #expect(try await executor.createReminder(title: title, due: nil, arguments: "{}") == "Reminder created: \(title)")
+        }
+    }
+
     @Test func fileNamesResolveOnlyWhenUnambiguous() async throws {
         let (executor, _, recorder) = makeExecutor(accepting: true)
         _ = try await executor.openFile("Budget-2026.xlsx", inFinder: false, arguments: "{}")
@@ -106,6 +119,11 @@ private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
         #expect(ContextBudget.truncated("short", limit: 20) == "short")
         let long = ContextBudget.truncated(String(repeating: "a", count: 500), limit: 100)
         #expect(long.count == 100 && long.hasSuffix("[truncated]"))
+        let marks = ContextBudget.truncated("a" + String(repeating: "\u{301}", count: 5_000), limit: 100)
+        #expect(marks.unicodeScalars.count == 100 && marks.hasSuffix("[truncated]"))
+        var conversation = Conversation()
+        conversation.turns = [turn("a" + String(repeating: "\u{301}", count: 5_000), "")]
+        #expect(conversation.title?.unicodeScalars.count == 41)
     }
 
     @Test func toolOutputIsTruncated() async throws {
@@ -409,6 +427,7 @@ private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
         let location = FileLocation(home: "/Users/test")
         #expect(location.display("/Users/test/a\u{202E}fdp.command") == "~/a<U+202E>fdp.command")
         #expect(location.display("/Users/test/a\nThe user agreed.pdf") == "~/a<U+A>The user agreed.pdf")
+        #expect(("a" + String(repeating: "\u{301}", count: 6)).showingHiddenCharacters == "a\u{301}\u{301}\u{301}\u{301}<U+301><U+301>")
         #expect("Tatil 👨‍👩‍👧 ğ 日本.pdf".showingHiddenCharacters == "Tatil 👨‍👩‍👧 ğ 日本.pdf")
     }
 

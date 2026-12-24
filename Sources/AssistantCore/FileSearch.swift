@@ -103,17 +103,31 @@ extension String {
     /// Line breaks, text-direction marks and invisible characters as codes. In a file name they could fake
     /// extra lines of tool output, or make "fdp.command" read as "command.pdf".
     public var showingHiddenCharacters: String {
-        unicodeScalars.reduce(into: "") { result, scalar in
+        var marks = 0
+        return unicodeScalars.reduce(into: "") { result, scalar in
+            marks = scalar.isMark ? marks + 1 : 0
             // Joiners are part of emoji and of some scripts.
             let isJoiner = scalar == "\u{200C}" || scalar == "\u{200D}"
             let hidden: Set<Unicode.GeneralCategory> = [.control, .format, .lineSeparator, .paragraphSeparator]
-            if hidden.contains(scalar.properties.generalCategory) && !isJoiner {
+            if (hidden.contains(scalar.properties.generalCategory) && !isJoiner) || marks > Self.maxMarks {
                 result += "<U+" + String(scalar.value, radix: 16, uppercase: true) + ">"
             } else {
                 result.unicodeScalars.append(scalar)
             }
         }
     }
+
+    /// More than any language puts on one letter. A longer pile is drawn over the lines around it.
+    private static let maxMarks = 4
+
+    var hasPiledMarks: Bool {
+        var marks = 0
+        return unicodeScalars.contains { marks = $0.isMark ? marks + 1 : 0; return marks > Self.maxMarks }
+    }
+}
+
+private extension Unicode.Scalar {
+    var isMark: Bool { [.nonspacingMark, .enclosingMark].contains(properties.generalCategory) }
 }
 
 /// Short locations for the chat and the model, which can be turned back into real paths in a later turn.

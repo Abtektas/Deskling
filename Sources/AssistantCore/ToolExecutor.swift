@@ -192,7 +192,8 @@ public actor ToolExecutor {
             let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !title.isEmpty else { throw MacActionError.notAllowed("the title is empty") }
             // The user has to be able to read all of it before accepting.
-            guard title.count <= Self.maxTitle else { throw MacActionError.notAllowed("the title is too long") }
+            guard title.unicodeScalars.count <= Self.maxTitle else { throw MacActionError.notAllowed("the title is too long") }
+            guard !title.hasPiledMarks else { throw MacActionError.notAllowed("the title has too many marks on one letter") }
             let date = try Self.parseDue(due)
             try await confirmed(.createReminder(title: title, due: date)) {
                 try await onMac { try await $0.createReminder(title: title, due: date) }
