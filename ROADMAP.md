@@ -14,18 +14,18 @@ Tested on one M4 Mac with macOS 27.3, by hand and with 125 unit tests:
 
 ## What comes next
 
-In this order. Nothing here has been started.
+In this order. No step has been started.
 
 | # | Step | Why |
 |---|---|---|
-| 1 | Finish the security review | Parts of the code were not covered, and nothing was reviewed after the last fixes |
-| 2 | Test a real restart, sleep, and a Mac that was off at the set time | The brief is meant to be ready without opening the app |
-| 3 | Test on macOS 26 and on M1 | Both should work, but the model's context window is only half as large on macOS 26 |
-| 4 | Find out why the window can open smaller | A small but visible fault |
-| 5 | Check VoiceOver, keyboard use and larger text | Nobody has tried the app with them |
-| 6 | Check the notification on screen | The app sends it, but nobody has seen or clicked it yet |
-| 7 | Merge the same story from several sources | Only equal titles are merged now |
-| 8 | Better topics and translations | Some are wrong, see the known problems below |
+| 1 | Test a real restart, sleep, and a Mac that was off at the set time | The brief is meant to be ready without opening the app |
+| 2 | Test on macOS 26 and on M1 | Both should work, but the model's context window is only half as large on macOS 26 |
+| 3 | Find out why the window can open smaller | A small but visible fault |
+| 4 | Check VoiceOver, keyboard use and larger text | Nobody has tried the app with them |
+| 5 | Check the notification on screen | The app sends it, but nobody has seen or clicked it yet |
+| 6 | Merge the same story from several sources | Only equal titles are merged now |
+| 7 | Better topics and translations | Some are wrong, see the known problems below |
+| 8 | A full security scan, best after the next large change | Only a light review was done so far, see [Security](#security) |
 
 **Ideas, not decided:**
 
@@ -53,12 +53,23 @@ In this order. Nothing here has been started.
 
 ## Not tested
 
-Besides steps 2, 3, 5 and 6 above:
+Besides steps 1, 2, 4 and 5 above:
 
 - The note that the app is waiting for macOS while a real permission dialog is open, and the pause that keeps a double-click from allowing the next request
 - The download of the translation languages
 - Opening the ready-made prompts from the menu next to the message field
 - The look of the app icon in Finder and the Dock
+- The rule that a long confirmation must be read to its end before you can allow it has no automatic test
+
+## Security
+
+A light review is done. All of the app's code was read once, by an AI model, including the last fixes. Together with a full scan that did not finish, it found 13 problems, 1 of medium and 12 of low severity. All have a fix. Of one, the short time between checking and opening a file, a small part remains, as listed under the known problems.
+
+This is not a full scan. Still to do:
+
+- A full scan that runs to its end
+- A second, independent check of the findings
+- Trying attacks on the running app. So far the code was read and the unit tests were run.
 
 ## Missing
 

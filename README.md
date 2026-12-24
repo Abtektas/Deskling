@@ -16,7 +16,7 @@ A new conversation starts with ready-made prompts for common tasks, which are al
 
 ## Status
 
-Version 0.1.1 is an early version, meant for trying out. It was tested on one M4 Mac with macOS 27.3, but not on M1 or macOS 26, and its security review is not complete.
+Version 0.1.1 is an early version, meant for trying out. It was tested on one M4 Mac with macOS 27.3, but not on M1 or macOS 26, and it had a light security review, not a full scan.
 
 The [roadmap](ROADMAP.md) lists what works, the known problems, what is not tested or missing, and what comes next.
 
