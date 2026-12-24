@@ -98,13 +98,13 @@ enum WebText {
         return String(decoding: kept + bytes[next...], as: UTF8.self)
     }
 
-    /// Without hidden and text-direction characters, extra spaces and empty lines.
+    /// Without hidden and text-direction characters, piled marks, extra spaces and empty lines.
     static func cleaned(_ text: String) -> String {
         let hidden: Set<Unicode.GeneralCategory> = [.control, .format, .lineSeparator, .paragraphSeparator, .privateUse]
         let lines = text.split(whereSeparator: \.isNewline).map { line in
             String(String.UnicodeScalarView(line.unicodeScalars.map { $0 == "\t" ? " " : $0 }
                 .filter { !hidden.contains($0.properties.generalCategory) }))
-                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                .withoutPiledMarks.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         }
         return lines.filter { !$0.isEmpty }.joined(separator: "\n")
             .replacingOccurrences(of: "\\s*Continue reading(\\.{3}|…)?$", with: "", options: .regularExpression)

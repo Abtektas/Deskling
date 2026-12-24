@@ -32,6 +32,19 @@ private func items(_ data: Data) throws -> [FeedItem] { try FeedParser.feed(in: 
         #expect(item.title == "T" && item.text == "Body" && item.link?.path() == "/t" && item.date != nil)
     }
 
+    @Test func dropsMarksPiledOnOneLetter() throws {
+        let pile = "a" + String(repeating: "\u{301}", count: 40), kept = "a" + String(repeating: "\u{301}", count: 4)
+        // A hidden character between the marks does not start a new letter.
+        let split = "a" + String(repeating: "\u{301}\u{200B}", count: 40)
+        let feed = try FeedParser.feed(in: Data("<rss><channel><title>\(pile)</title>\(item(pile + "b", split + "c"))</channel></rss>".utf8), limit: 20)
+        #expect(Array(feed.title.unicodeScalars) == Array(kept.unicodeScalars))
+        #expect(feed.items.map { Array($0.title.unicodeScalars) } == [Array((kept + "b").unicodeScalars)])
+        #expect(feed.items.map { Array($0.text.unicodeScalars) } == [Array((kept + "c").unicodeScalars)])
+        for text in ["Blåbær på Ås", "Tie\u{302}\u{301}ng Vie\u{323}\u{302}t", "שָׁלוֹם", "مُحَمَّدٌ", "हिन्दी", "ที่นี่", "❤️ 1️⃣"] {
+            #expect(Array(WebText.cleaned(text).unicodeScalars) == Array(text.unicodeScalars))
+        }
+    }
+
     @Test func refusesBrokenAndDangerousFiles() {
         let entity = "<!DOCTYPE rss [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><rss><channel><item><title>&x;</title></item></channel></rss>"
         let bomb = "<!doctype rss [<!ENTITY a \"aaaa\"><!ENTITY b \"&a;&a;&a;\">]><rss><channel><item><title>&b;</title></item></channel></rss>"

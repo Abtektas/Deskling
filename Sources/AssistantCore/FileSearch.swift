@@ -120,6 +120,12 @@ extension String {
     /// More than any language puts on one letter. A longer pile is drawn over the lines around it.
     private static let maxMarks = 4
 
+    /// For text that is only read, where codes would be in the way.
+    var withoutPiledMarks: String {
+        var marks = 0
+        return String(String.UnicodeScalarView(unicodeScalars.filter { marks = $0.isMark ? marks + 1 : 0; return marks <= Self.maxMarks }))
+    }
+
     var hasPiledMarks: Bool {
         var marks = 0
         return unicodeScalars.contains { marks = $0.isMark ? marks + 1 : 0; return marks > Self.maxMarks }
