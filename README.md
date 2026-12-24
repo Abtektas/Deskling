@@ -14,7 +14,9 @@ It chats, and it can use five tools on your Mac:
 
 A new conversation starts with ready-made prompts for common tasks, which are also in the menu next to the message field. Picking one only fills in the field, so you can edit it or add your text before you send it.
 
-## Status of 0.1.0
+## Status of 0.1.1
+
+An early version, meant for trying out. It adds the app icon, and the app works the same as 0.1.0.
 
 **Works and was tested**, on one M4 Mac with macOS 27.3, by hand and with 125 unit tests:
 
@@ -39,6 +41,7 @@ A new conversation starts with ready-made prompts for common tasks, which are al
 - The same story can appear more than once, because only equal titles are merged.
 - The model is weak at arithmetic, with 9 of 15 answers right. [More results](#what-the-model-is-good-and-bad-at)
 - The model sometimes copies a very long file path incompletely. The file is then reported as not found, and nothing is opened.
+- The window can open smaller than you left it. It was seen while testing, and the cause is not confirmed.
 - A file is checked just before it opens. A program that already runs on the Mac could still swap it in the short time between.
 - The security review was not complete. A follow-up found four more small problems, which are fixed, but no review was done after those fixes.
 
@@ -46,6 +49,7 @@ A new conversation starts with ready-made prompts for common tasks, which are al
 
 - A ready-made app to download. You build it from source, and it is not notarized.
 - Mail, and photos in the news
+- Ready-made sources for public bodies without a feed that we could find, such as NAV and the Norwegian police
 - Chat in Nynorsk, which Apple does not list among the model's languages
 
 ## Next steps
@@ -57,6 +61,7 @@ A new conversation starts with ready-made prompts for common tasks, which are al
 | Test on macOS 26 and on M1 | Both should work, but the model's context window is only half as large on macOS 26 | Not started |
 | Check VoiceOver, keyboard use and larger text | Nobody has tried the app with them | Not started |
 | Check the notification on screen | The app sends it, but nobody has seen or clicked it yet | Not started |
+| Find out why the window can open smaller | A small but visible fault | Not started |
 | Merge the same story from several sources | Only equal titles are merged now | Not started |
 | Better topics and translations | 21 of 25 topics and 56 of 70 translations were right | Not started |
 | A ready-made, notarized app to download | Building from source needs Xcode | Idea |
