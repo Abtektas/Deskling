@@ -83,6 +83,7 @@
 "OK" = "OK";
 "Official warning" = "Official warning";
 "Official warnings" = "Official warnings";
+"Older reminders not shown: %lld. The Reminders app has all of them." = "Older reminders not shown: %lld. The Reminders app has all of them.";
 "Older" = "Older";
 "On land" = "On land";
 "On your Mac" = "On your Mac";

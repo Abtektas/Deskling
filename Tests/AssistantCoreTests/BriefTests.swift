@@ -791,6 +791,15 @@ private final class FakeWeb: URLProtocol {
         #expect(screen.entries.map(\.title) == ["Private visit", "Private note"])
     }
 
+    @Test func manyRemindersAreCutOffAndTheUserIsTold() async {
+        var all = brief([])
+        let many = (1...5_000).map { Brief.Reminder(title: "Note \($0)", due: all.date, isOverdue: false) }
+        await all.readDay(from: Day(reminders: many))
+        let screen = BriefScreen(all, language: .original)
+        #expect(screen.entries.count == Brief.maxReminders && screen.entries.last?.title == "Note 5000")
+        #expect(screen.problems.map { $0.filter(\.isNumber) } == ["4800"])
+    }
+
     @Test func theScreenGetsEverythingReady() async {
         var all = brief([line("Broen er stengt", "A", .transport, hoursAgo: 2, alsoIn: ["B"]), line("Tall 5", "B"), line("Snow, yellow level, East", "MET", .officialWarnings),
                          line("Gale Force, A5", "MET", .officialWarnings), line("Plain", "C")])

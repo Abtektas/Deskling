@@ -3,7 +3,7 @@ import Foundation
 /// Everything the brief's screen shows, ready to lay out. A view adds no rules of its own, so a new design only replaces the view.
 public struct BriefScreen: Sendable, Equatable {
     public struct Entry: Sendable, Equatable {
-        public enum Kind: Sendable, Equatable { case allDay, at(Date), reminder(isOverdue: Bool) }
+        public enum Kind: Sendable, Hashable { case allDay, at(Date), reminder(isOverdue: Bool) }
         public var kind: Kind
         public var title: String
         /// More than 1 when the same reminder exists several times.
@@ -78,10 +78,7 @@ public struct BriefScreen: Sendable, Equatable {
         }
         date = brief.date
         entries = brief.events.map { Entry(kind: $0.isAllDay ? .allDay : .at($0.start), title: $0.title.showingHiddenCharacters) }
-            + brief.reminders.reduce(into: [Entry]()) { found, reminder in
-                let entry = Entry(kind: .reminder(isOverdue: reminder.isOverdue), title: reminder.title.showingHiddenCharacters)
-                if let same = found.firstIndex(where: { $0.kind == entry.kind && $0.title == entry.title }) { found[same].count += 1 } else { found.append(entry) }
-            }
+            + Self.merged(brief.reminders)
         lead = overview.lead.map { all[$0] }
         grid = overview.grid.map { all[$0] }
         inShort = overview.inShort.map { all[$0] }
@@ -103,6 +100,19 @@ public struct BriefScreen: Sendable, Equatable {
         hasTranslations = all.contains { $0.translation == .translated }
         problems = brief.dayProblems + brief.problems
         alertsLeftOut = brief.warningsLeftOut ?? 0
+    }
+
+    /// Equal reminders once, with their number.
+    private static func merged(_ reminders: [Brief.Reminder]) -> [Entry] {
+        var entries: [Entry] = [], places: [[AnyHashable]: Int] = [:]
+        for reminder in reminders {
+            let entry = Entry(kind: .reminder(isOverdue: reminder.isOverdue), title: reminder.title.showingHiddenCharacters)
+            if let same = places[[entry.kind, entry.title]] { entries[same].count += 1 } else {
+                places[[entry.kind, entry.title]] = entries.count
+                entries.append(entry)
+            }
+        }
+        return entries
     }
 
     /// The first event that is still to come on the brief's own day.
