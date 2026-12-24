@@ -61,8 +61,8 @@ public struct BriefOverview: Sendable, Equatable {
         // From different sources where possible.
         let general = newest.filter { lines[$0].topic == nil }
         while inShort.count < Self.shortSize {
-            let from = Set(inShort.map { lines[$0].source })
-            guard let index = take(general.filter { !from.contains(lines[$0].source) } + general + newest) else { break }
+            let from = Set(inShort.map { lines[$0].sourceID })
+            guard let index = take(general.filter { !from.contains(lines[$0].sourceID) } + general + newest) else { break }
             inShort.append(index)
         }
     }

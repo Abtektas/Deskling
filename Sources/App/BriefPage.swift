@@ -400,10 +400,9 @@ private struct CopyLink: View {
 }
 
 private extension BriefScreen.Story {
-    /// "NRK · 2 h ago". The feed's description in brackets is only for the settings.
+    /// "NRK · 2 h ago"
     var caption: String {
-        let names = sources.map { $0.replacing(#/ \(.*\)$/#, with: "") }
-        let source = names.count > 2 ? String(localized: "\(names[0]) and \(names.count - 1) others") : names.formatted(.list(type: .and))
+        let source = sources.count > 2 ? String(localized: "\(sources[0]) and \(sources.count - 1) others") : sources.formatted(.list(type: .and))
         return [source, age].compactMap(\.self).joined(separator: " · ")
     }
 
@@ -417,7 +416,7 @@ private extension BriefScreen.Group.Heading {
         case .atSea: Text("At sea")
         case .cancelled: Text("Cancelled")
         case .topic(let topic): Text(topic.title)
-        case .source(let name): Text(verbatim: name)
+        case .source(let name, _): Text(verbatim: name)
         }
     }
 }

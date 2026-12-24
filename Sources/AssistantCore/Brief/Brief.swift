@@ -6,6 +6,8 @@ public struct NewsLine: Codable, Sendable, Equatable {
     public var title: String
     public var text: String?
     public var source: String
+    /// The feed. Names can be the same, addresses cannot. Nil in a brief saved by an earlier version.
+    public var address: URL?
     public var link: URL?
     /// Nil when no topic fits. Optional also so that a brief saved by an earlier version can still be read.
     public var topic: NewsTopic?
@@ -15,6 +17,8 @@ public struct NewsLine: Codable, Sendable, Equatable {
     /// True when a translation into English makes sense.
     public var isNorwegian: Bool?
     public var english: TranslatedText?
+
+    var sourceID: String { address?.absoluteString ?? source }
 }
 
 public struct Brief: Codable, Sendable, Equatable {
@@ -106,11 +110,11 @@ public struct BriefMaker: Sendable {
         var stories: [(words: Set<String>, line: Int)] = []
         for (source, items) in zip(sources, feeds) {
             guard let items else {
-                brief.problems.append(String(localized: "Couldn't read \(source.name)."))
+                brief.problems.append(String(localized: "Couldn't read \(source.label)."))
                 continue
             }
             let isWarning = BriefSource.warnings.contains(source)
-            if items.isEmpty && !isWarning { brief.problems.append(String(localized: "\(source.name) has no news right now.")) }
+            if items.isEmpty && !isWarning { brief.problems.append(String(localized: "\(source.label) has no news right now.")) }
             let recent = isWarning ? items.filter { source == .metWarnings || $0.date.map { now.timeIntervalSince($0) < OfficialWarning.maxAge } ?? true }
                 : recent(items, at: now)
             if isWarning { leftOut += items.count - recent.count }
@@ -131,7 +135,7 @@ public struct BriefMaker: Sendable {
                     needPage.append((brief.news.count, link, source.url))
                 }
                 if !isWarning { stories.append((words, brief.news.count)) }
-                var line = NewsLine(title: item.title, text: text, source: source.name, link: item.link)
+                var line = NewsLine(title: item.title, text: text, source: source.name, address: source.url, link: item.link)
                 if isWarning { (line.title, line.text) = OfficialWarning.withoutTimes(item.title, text: text.map { OfficialWarning.localTimes(in: $0, now: now) }, now: now) }
                 line.topic = isWarning ? .officialWarnings : NewsTopic.of(title: item.title)
                 line.date = item.date

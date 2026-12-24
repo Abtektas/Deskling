@@ -52,8 +52,42 @@ public struct BriefSource: Codable, Sendable, Equatable, Identifiable {
         if !address.contains("://") { address = "https://" + address }
         guard let url = URL(string: address), let host = WebLoader.host(url) else { throw FeedError.notSecure }
         let feed = try await FeedParser.loaded(url, limit: 1, load)
-        return BriefSource(name: feed.title.isEmpty ? host : feed.title.limited(to: 60), url: url)
+        let name = feed.title.limited(to: 60)
+        return BriefSource(name: name.isEmpty || looksReadyMade(name, at: url) ? host : name, url: url)
     }
+
+    /// A feed names itself. One from another website must not pass for a source that this app offers.
+    private static func looksReadyMade(_ name: String, at url: URL) -> Bool {
+        let words = comparable(name)
+        return known.contains { source in
+            let own = comparable(withoutNote(source.name))
+            return !WebLoader.isSameSite(source.url, url)
+                && (own.joined() == words.joined() || " \(words.joined(separator: " ")) ".contains(" \(own.joined(separator: " ")) ")
+                    || (!words.isEmpty && " \(own.joined(separator: " ")) ".contains(" \(words.joined(separator: " ")) ")))
+        }
+    }
+
+    /// Words without case, accents and width, with letters that look like Latin ones replaced.
+    private static func comparable(_ name: String) -> [String] {
+        let twins = Dictionary(uniqueKeysWithValues: zip("авсдеѕіјкмнорԛгтухԝυαβεικνορτχηζ01i", "abcdesljkmhopqrtyxwuabelknoptxnzoll"))
+        return String(name.precomposedStringWithCompatibilityMapping.lowercased().map { twins[$0] ?? $0 })
+            .folding(options: [.diacriticInsensitive, .widthInsensitive], locale: nil)
+            .split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+
+    private static func withoutNote(_ name: String) -> String { name.replacing(#/ \(.*\)$/#, with: "") }
+
+    /// The name to show. A source that the user added always comes with its website, because it chose its name itself.
+    static func label(_ name: String, at address: URL?, isShort: Bool = false) -> String {
+        if let address, !known.contains(where: { $0.url == address }) {
+            guard let host = WebLoader.host(address), host != name else { return name }
+            return "\(name) (\(host))"
+        }
+        // The description in brackets is only for the settings and the headings.
+        return isShort ? withoutNote(name) : name
+    }
+
+    var label: String { Self.label(name, at: url) }
 }
 
 public struct FeedItem: Sendable, Equatable {

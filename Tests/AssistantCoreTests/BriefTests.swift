@@ -256,6 +256,28 @@ private final class FakeWeb: URLProtocol {
     }
 }
 
+@Suite struct SourceNameTests {
+    @Test func anAddedFeedCannotTakeAReadyMadeName() async throws {
+        func name(_ title: String, at address: String = "https://feed.example/rss") async throws -> String {
+            try await BriefSource.adding(address) { _, _ in Data("<rss><channel><title>\(title)</title></channel></rss>".utf8) }.name
+        }
+        for title in ["NRK", "nrk", "N R K", "ΝRК", "ＮＲＫ", "NŘK", "NRK (Norge)", "NRK Nyheter", "MET Norway", "BBC", "BBCNews", "The Guardian", "TV2"] {
+            #expect(try await name(title) == "feed.example", "\(title)")
+        }
+        for title in ["Storvik Avis", "Metro", "Vgs-bladet"] { #expect(try await name(title) == title) }
+        #expect(try await name("NRK Sport", at: "https://www.nrk.no/sport/toppsaker.rss") == "NRK Sport")
+    }
+
+    /// A source with such a name can have been saved by an earlier version.
+    @Test func sourcesWithTheSameNameStayApart() async throws {
+        let real = BriefSource.norwegian[2], other = BriefSource(name: real.name, url: URL(string: "https://feed.example/rss")!)
+        let brief = try await BriefMaker(sources: [real, other], load: { url, _ in rss(item(url == real.url ? "Ekte sak" : "Annen sak")) }).make()
+        let screen = BriefScreen(brief, language: .original)
+        #expect(screen.stories.map(\.id) == [.source("NRK", address: real.url), .source("NRK (feed.example)", address: other.url)])
+        #expect(screen.stories.flatMap(\.stories).map(\.sources) == [["NRK"], ["NRK (feed.example)"]])
+    }
+}
+
 @Suite struct BriefMakerTests {
     private struct Day: BriefDay {
         var isAllowed = true
@@ -284,7 +306,7 @@ private final class FakeWeb: URLProtocol {
     @Test func aFailingSourceDoesNotStopTheRest() async throws {
         for failure in [FeedError.noConnection, .tooLarge, .otherSite] {
             let brief = try await make { url, _ in if url.host() == "one.example" { throw failure }; return rss(item("ok")) }
-            #expect(brief.problems == ["Couldn't read One."])
+            #expect(brief.problems == ["Couldn't read One (one.example)."])
             #expect(brief.news.map(\.title) == ["ok"] && brief.events.count == 1)
         }
         let broken = try await make { _, _ in Data("<rss><oops".utf8) }
@@ -306,7 +328,7 @@ private final class FakeWeb: URLProtocol {
         let denied = try await make(.init(isAllowed: false)) { _, _ in rss(item("ok")) }
         #expect(denied.problems.count == 2 && denied.problems[0].contains("Calendar") && denied.problems[1].contains("Reminders"))
         let empty = try await make(.init(isEmpty: true)) { _, _ in rss("") }
-        #expect(empty.events.isEmpty && empty.reminders.isEmpty && empty.problems == ["One has no news right now.", "Two has no news right now."])
+        #expect(empty.events.isEmpty && empty.reminders.isEmpty && empty.problems == ["One (one.example) has no news right now.", "Two (two.example) has no news right now."])
     }
 
     @Test func readsAFewPagesOnlyForMissingText() async throws {
@@ -739,7 +761,7 @@ private final class FakeWeb: URLProtocol {
         #expect(screen.entries == [.init(kind: .at(all.date), title: "Visit"), .init(kind: .allDay, title: "Day"),
                                    .init(kind: .reminder(isOverdue: false), title: "Water", count: 2), .init(kind: .reminder(isOverdue: true), title: "Water")])
         #expect(screen.storyCount == 3 && screen.hasTranslations && screen.alert?.id == 2)
-        #expect(screen.alerts.map(\.id) == [.onLand, .atSea] && screen.stories.map(\.id) == [.topic(.transport), .source("B"), .source("C")])
+        #expect(screen.alerts.map(\.id) == [.onLand, .atSea] && screen.stories.map(\.id) == [.topic(.transport), .source("B", address: nil), .source("C", address: nil)])
         #expect(screen.nextEvent(after: all.date - 60)?.title == "Visit" && screen.nextEvent(after: all.date) == nil)
         #expect(screen.nextEvent(after: all.date - 2 * 86400) == nil)
         #expect(screen.problems == all.problems && screen.alertsLeftOut == 4 && screen.date == all.date)

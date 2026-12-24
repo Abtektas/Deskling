@@ -24,7 +24,7 @@ public struct BriefScreen: Sendable, Equatable {
         public var shown: Words
         public var original: Words
         public var translation: Translation
-        /// The story's own source first, then the others that report it.
+        /// The names to show: the story's own source first, then the others that report it.
         public var sources: [String]
         /// How old the story was when the brief was made, so that it stays true while the window is open.
         public var age: String?
@@ -34,7 +34,7 @@ public struct BriefScreen: Sendable, Equatable {
 
     /// Stories under one heading on the page with all of them.
     public struct Group: Sendable, Equatable, Identifiable {
-        public enum Heading: Hashable, Sendable { case onLand, atSea, cancelled, topic(NewsTopic), source(String) }
+        public enum Heading: Hashable, Sendable { case onLand, atSea, cancelled, topic(NewsTopic), source(String, address: URL?) }
         public var id: Heading
         public var stories: [Story]
     }
@@ -68,7 +68,7 @@ public struct BriefScreen: Sendable, Equatable {
             let translated = isNeeded ? line.english.flatMap { english in english.title.map { Story.Words(title: $0, text: english.text) } } : nil
             return Story(id: index, topic: line.topic, shown: translated ?? original, original: original,
                          translation: translated != nil ? .translated : isNeeded ? .missing : .notNeeded,
-                         sources: [line.source] + (line.alsoIn ?? []),
+                         sources: [BriefSource.label(line.source, at: line.address, isShort: true)] + (line.alsoIn ?? []),
                          age: line.date.flatMap { Self.age(from: $0, to: brief.date) }, link: line.link)
         }
         func group(_ heading: Group.Heading, _ lines: [Int]) -> Group? {
@@ -88,10 +88,15 @@ public struct BriefScreen: Sendable, Equatable {
         alertCount = all.count(where: \.isWarning)
         let newest = brief.news.indices.filter { !all[$0].isWarning }
             .sorted { (brief.news[$1].date ?? .distantPast, $0) < (brief.news[$0].date ?? .distantPast, $1) }
-        var sources: [String] = []
-        for story in all where !story.isWarning && !sources.contains(story.sources[0]) { sources.append(story.sources[0]) }
+        // By address, so that a source cannot put its stories under the heading of another one.
+        let general = newest.filter { all[$0].topic == nil }
+        let bySource = Dictionary(grouping: general) { brief.news[$0].sourceID }
+        let firsts = bySource.values.compactMap { $0.min() }.sorted()
         stories = NewsTopic.allCases.compactMap { topic in group(.topic(topic), newest.filter { all[$0].topic == topic }) }
-            + sources.compactMap { source in group(.source(source), newest.filter { all[$0].topic == nil && all[$0].sources[0] == source }) }
+            + firsts.compactMap { first in
+                let line = brief.news[first]
+                return group(.source(BriefSource.label(line.source, at: line.address), address: line.address), bySource[line.sourceID] ?? [])
+            }
         storyCount = newest.count
         hasTranslations = all.contains { $0.translation == .translated }
         problems = brief.problems
