@@ -36,6 +36,7 @@ A new conversation starts with ready-made prompts for common tasks, which are al
 - News can be under the wrong topic. On 250 headlines that the word rules had not been tuned on, they put 25 in a topic, and 21 of those were right. One rule changed after that count.
 - The same story can appear more than once, because only equal titles are merged.
 - The model is weak at arithmetic, with 9 of 15 answers right. [More results](#what-the-model-is-good-and-bad-at)
+- The model sometimes copies a very long file path incompletely. The file is then reported as not found, and nothing is opened.
 - A file is checked just before it opens. A program that already runs on the Mac could still swap it in the short time between.
 - The security review was not complete, and it was not repeated after the last fixes.
 
