@@ -1,0 +1,68 @@
+# Roadmap
+
+What Deskling can do, what is wrong or missing, and what comes next. This page describes version 0.1.1, an early version meant for trying out. There are no dates, because none are planned.
+
+## What is there
+
+Tested on one M4 Mac with macOS 27.3, by hand and with 125 unit tests:
+
+- Chat with Apple's on-device model, with saved conversations and 12 ready-made prompts
+- Five tools on the Mac: open an app, find files, open or show a file, read the system status, create a reminder. Opening a file and creating a reminder wait for your click.
+- Morning Brief: a daily front page with events, reminders, official warnings and news from the sources you choose. It is made at its set time, or later the same day when the app was closed at that time.
+- Norwegian news translated to English on the Mac
+- An app icon
+
+## What comes next
+
+In this order. Nothing here has been started.
+
+| # | Step | Why |
+|---|---|---|
+| 1 | Finish the security review | Parts of the code were not covered, and nothing was reviewed after the last fixes |
+| 2 | Test a real restart, sleep, and a Mac that was off at the set time | The brief is meant to be ready without opening the app |
+| 3 | Test on macOS 26 and on M1 | Both should work, but the model's context window is only half as large on macOS 26 |
+| 4 | Find out why the window can open smaller | A small but visible fault |
+| 5 | Check VoiceOver, keyboard use and larger text | Nobody has tried the app with them |
+| 6 | Check the notification on screen | The app sends it, but nobody has seen or clicked it yet |
+| 7 | Merge the same story from several sources | Only equal titles are merged now |
+| 8 | Better topics and translations | Some are wrong, see the known problems below |
+
+**Ideas, not decided:**
+
+- A ready-made, notarized app to download, so that nobody needs Xcode
+- Mail summaries in the brief
+- Photos in the news
+
+## Known problems
+
+**Morning Brief**
+
+- Translations can be wrong. Read against the Norwegian, 56 of 70 real items were right in English. In Turkish 43 were, so Turkish is not offered. Typical mistakes are wordplay, compound words and headlines without context.
+- News can be under the wrong topic. On 250 headlines that the word rules had not been tuned on, they put 25 in a topic, and 21 of those were right. One rule changed after that count.
+- The same story can appear more than once.
+
+**Chat and tools**
+
+- The model is weak at arithmetic, with 9 of 15 answers right. [More results](README.md#what-the-model-is-good-and-bad-at)
+- The model sometimes copies a very long file path incompletely. The file is then reported as not found, and nothing is opened.
+- A file is checked just before it opens. A program that already runs on the Mac could still swap it in the short time between.
+
+**Window**
+
+- It can open smaller than you left it. This was seen while testing, and the cause is not confirmed.
+
+## Not tested
+
+Besides steps 2, 3, 5 and 6 above:
+
+- The note that the app is waiting for macOS while a real permission dialog is open, and the pause that keeps a double-click from allowing the next request
+- The download of the translation languages
+- Opening the ready-made prompts from the menu next to the message field
+- The look of the app icon in Finder and the Dock
+
+## Missing
+
+- An app to download. You build it from source, and it is not notarized.
+- Mail, and photos in the news
+- Ready-made sources for public bodies without a feed that we could find, such as NAV and the Norwegian police
+- Chat in Nynorsk, which Apple does not list among the model's languages

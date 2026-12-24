@@ -14,58 +14,11 @@ It chats, and it can use five tools on your Mac:
 
 A new conversation starts with ready-made prompts for common tasks, which are also in the menu next to the message field. Picking one only fills in the field, so you can edit it or add your text before you send it.
 
-## Status of 0.1.1
+## Status
 
-An early version, meant for trying out. It adds the app icon, and the app works the same as 0.1.0.
+Version 0.1.1 is an early version, meant for trying out. It was tested on one M4 Mac with macOS 27.3, but not on M1 or macOS 26, and its security review is not complete.
 
-**Works and was tested**, on one M4 Mac with macOS 27.3, by hand and with 125 unit tests:
-
-- Chat with history, the 12 ready-made prompts, and the five tools with their confirmation
-- Morning Brief at its set time, and later the same day when the app was closed at that time
-- Norwegian news translated to English on the Mac
-
-**Not tested:**
-
-- M1, and macOS 26, where the model's context window is 4,096 tokens instead of 8,192
-- Opening at login after a real restart, waking from real sleep, and a brief after the Mac was off at the set time
-- The brief's notification on screen, and opening the brief by clicking it
-- The note that the app is waiting for macOS while a real permission dialog is open, and the pause that keeps a double-click from allowing the next request
-- The download of the translation languages
-- Opening the ready-made prompts from the menu next to the message field
-- VoiceOver, larger system text, and using Morning Brief with only the keyboard
-
-**Known problems:**
-
-- Translations can be wrong. Read against the Norwegian, 56 of 70 real items were right in English. In Turkish 43 were, so Turkish is not offered. Typical mistakes are wordplay, compound words and headlines without context.
-- News can be under the wrong topic. On 250 headlines that the word rules had not been tuned on, they put 25 in a topic, and 21 of those were right. One rule changed after that count.
-- The same story can appear more than once, because only equal titles are merged.
-- The model is weak at arithmetic, with 9 of 15 answers right. [More results](#what-the-model-is-good-and-bad-at)
-- The model sometimes copies a very long file path incompletely. The file is then reported as not found, and nothing is opened.
-- The window can open smaller than you left it. It was seen while testing, and the cause is not confirmed.
-- A file is checked just before it opens. A program that already runs on the Mac could still swap it in the short time between.
-- The security review was not complete. A follow-up found four more small problems, which are fixed, but no review was done after those fixes.
-
-**Missing:**
-
-- A ready-made app to download. You build it from source, and it is not notarized.
-- Mail, and photos in the news
-- Ready-made sources for public bodies without a feed that we could find, such as NAV and the Norwegian police
-- Chat in Nynorsk, which Apple does not list among the model's languages
-
-## Next steps
-
-| Step | Why | State |
-|---|---|---|
-| Finish the security review | Parts of the code were not covered, and nothing was reviewed after the last fixes | Not started |
-| Test a real restart, sleep, and a Mac that was off at the set time | The brief is meant to be ready without opening the app | Not started |
-| Test on macOS 26 and on M1 | Both should work, but the model's context window is only half as large on macOS 26 | Not started |
-| Check VoiceOver, keyboard use and larger text | Nobody has tried the app with them | Not started |
-| Check the notification on screen | The app sends it, but nobody has seen or clicked it yet | Not started |
-| Find out why the window can open smaller | A small but visible fault | Not started |
-| Merge the same story from several sources | Only equal titles are merged now | Not started |
-| Better topics and translations | 21 of 25 topics and 56 of 70 translations were right | Not started |
-| A ready-made, notarized app to download | Building from source needs Xcode | Idea |
-| Mail summaries, and photos in the news | Both could make the brief more useful, but nothing is decided | Idea |
+The [roadmap](ROADMAP.md) lists what works, the known problems, what is not tested or missing, and what comes next.
 
 ## Morning Brief
 
