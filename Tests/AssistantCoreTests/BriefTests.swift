@@ -373,6 +373,16 @@ private final class FakeWeb: URLProtocol {
         #expect(brief.news.map(\.title) == ["Ny"] && brief.problems.isEmpty)
     }
 
+    @Test func aDateInTheFutureCountsAsNoDate() async throws {
+        let brief = try await make { url, _ in
+            url.host() == "one.example" ? rss((1...6).map { dated("Fremtid \($0)", hoursAgo: -48) }.joined()) : rss(dated("Ny", hoursAgo: 2) + dated("Klokke", hoursAgo: -0.5))
+        }
+        #expect(brief.news.map(\.title) == ["Fremtid 1", "Fremtid 2", "Fremtid 3", "Fremtid 4", "Ny", "Klokke"])
+        #expect(brief.news.map { $0.date == nil } == [true, true, true, true, false, false])
+        let shown = BriefScreen(brief, language: .original).stories.flatMap(\.stories)
+        #expect(shown.count == 6 && BriefOverview(brief).lead.map { brief.news[$0].date != nil } == true)
+    }
+
     @Test func aSmallWordOrNumberMakesAnotherStory() async throws {
         let first = ["The water is not safe to drink", "Prisen øker med 5 prosent", "Broen åpner mandag"], second = ["The water is safe to drink", "Prisen øker med 15 prosent", "«Broen åpner mandag».", ]
         let brief = try await make { url, _ in

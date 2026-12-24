@@ -104,6 +104,8 @@ public struct BriefMaker: Sendable {
     static let undatedPerSource = 4
     static let maxPages = 10
     static let newsAge: TimeInterval = 24 * 3600
+    /// How far a clock or a time zone may be off. A later date is wrong, and would keep a story on top for days.
+    static let dateError: TimeInterval = 3600
     /// More than the feeds hold, so that the most severe warnings can be chosen from all of them.
     static let warningsRead = 1_000
 
@@ -204,10 +206,14 @@ public struct BriefMaker: Sendable {
 
     private func recent(_ items: [FeedItem], at now: Date) -> [FeedItem] {
         var undated = 0
-        return items.filter { item in
-            if let date = item.date { return now.timeIntervalSince(date) < Self.newsAge }
+        return items.compactMap { item in
+            var item = item
+            if let date = item.date {
+                if date.timeIntervalSince(now) <= Self.dateError { return now.timeIntervalSince(date) < Self.newsAge ? item : nil }
+                item.date = nil
+            }
             undated += 1
-            return undated <= Self.undatedPerSource
+            return undated <= Self.undatedPerSource ? item : nil
         }
     }
 
