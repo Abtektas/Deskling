@@ -21,6 +21,8 @@ struct AssistantApp: App {
             ContentView(model: model, brief: brief)
         }
         .defaultSize(width: 1180, height: 800)
+        // The window still keeps its size and place. Restoring also brought back the size from before Morning Brief was in it.
+        .restorationBehavior(.disabled)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Conversation") { model.newConversation() }.keyboardShortcut("n")
