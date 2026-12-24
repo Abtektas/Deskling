@@ -1,7 +1,7 @@
 import Foundation
 
 public enum FeedError: Error, Equatable, LocalizedError {
-    case notSecure, notPublic, otherSite, badStatus(Int), tooLarge, notAFeed, noConnection
+    case notSecure, notPublic, otherSite, badStatus(Int), tooLarge, notAFeed, noConnection, tooSlow
 
     public var errorDescription: String? {
         switch self {
@@ -12,6 +12,7 @@ public enum FeedError: Error, Equatable, LocalizedError {
         case .tooLarge: String(localized: "This feed is too large.")
         case .notAFeed: String(localized: "This address is not an RSS or Atom feed.")
         case .noConnection: String(localized: "Couldn't connect to this website.")
+        case .tooSlow: String(localized: "This feed takes too long to read.")
         }
     }
 }

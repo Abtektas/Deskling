@@ -42,6 +42,17 @@ private func items(_ data: Data) throws -> [FeedItem] { try FeedParser.feed(in: 
         #expect(throws: FeedError.notAFeed) { try items(hidden.data(using: .utf16)!) }
     }
 
+    @Test func aSecondDeclarationCannotChangeTheEncoding() {
+        for start in ["<?xml version=\"1.0\"?><?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>", "<?xml version=\"1.0\"?>\u{FEFF}<?xml version=\"1.0\"?>"] {
+            #expect(throws: FeedError.notAFeed) { try items(Data(start.utf8) + rss(item("Bær"))) }
+        }
+        #expect(throws: FeedError.notAFeed) { try items(Data("<!DOCTYPE\u{483} rss>".utf8) + rss(item("a"))) }
+    }
+
+    @Test func aFeedThatIsNoLongerWantedStopsBeingRead() {
+        #expect(throws: FeedError.notAFeed) { try FeedParser.feed(in: rss(item("a")), limit: 5) { true } }
+    }
+
     @Test func limitsCountsAndLengths() throws {
         let many = try items(rss((1...200).map { item("n\($0)") }.joined()))
         #expect(many.count == 20)
@@ -266,6 +277,17 @@ private final class FakeWeb: URLProtocol {
         }
         let broken = try await make { _, _ in Data("<rss><oops".utf8) }
         #expect(broken.problems.count == 2 && broken.news.isEmpty && broken.reminders.count == 1)
+    }
+
+    @Test func aSourceThatNeverAnswersDoesNotHoldUpTheRest() async throws {
+        var maker = BriefMaker(sources: sources, load: { url, _ in
+            // Does not react to being cancelled, as a slow look-up of a name.
+            if url.host() == "one.example" { await withCheckedContinuation { go in DispatchQueue.global().asyncAfter(deadline: .now() + 5) { go.resume() } } }
+            return rss(item("ok"))
+        }, day: Day())
+        maker.loadLimit = .milliseconds(200)
+        let start = ContinuousClock.now, brief = try await maker.make()
+        #expect(ContinuousClock.now - start < .seconds(3) && brief.news.map(\.source) == ["Two"] && brief.problems.count == 1)
     }
 
     @Test func deniedAccessAndAnEmptyDayLookDifferent() async throws {

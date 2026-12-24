@@ -140,6 +140,7 @@
 "The on-device model isn't available right now." = "The on-device model isn't available right now.";
 "The on-device model isn't ready. macOS may still be downloading it. Try again later." = "The on-device model isn't ready. macOS may still be downloading it. Try again later.";
 "The website answered with error %lld." = "The website answered with error %lld.";
+"This feed takes too long to read." = "This feed takes too long to read.";
 "This Mac doesn't support Apple Intelligence. A Mac with Apple silicon is required." = "This Mac doesn't support Apple Intelligence. A Mac with Apple silicon is required.";
 "This address is not an RSS or Atom feed." = "This address is not an RSS or Atom feed.";
 "This address is not on the public internet." = "This address is not on the public internet.";

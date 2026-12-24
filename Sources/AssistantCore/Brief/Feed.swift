@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 public struct BriefSource: Codable, Sendable, Equatable, Identifiable {
     public let name: String
@@ -46,11 +47,11 @@ public struct BriefSource: Codable, Sendable, Equatable, Identifiable {
     public static let known = international + norwegian + warnings + publicServices
 
     /// Checks an address that the user typed, by reading the feed once.
-    public static func adding(_ address: String, load: BriefMaker.Load) async throws -> BriefSource {
+    public static func adding(_ address: String, load: @escaping BriefMaker.Load) async throws -> BriefSource {
         var address = address.trimmingCharacters(in: .whitespacesAndNewlines)
         if !address.contains("://") { address = "https://" + address }
         guard let url = URL(string: address), let host = WebLoader.host(url) else { throw FeedError.notSecure }
-        let feed = try FeedParser.feed(in: try await load(url, .feed), limit: 1)
+        let feed = try await FeedParser.loaded(url, limit: 1, load)
         return BriefSource(name: feed.title.isEmpty ? host : feed.title.limited(to: 60), url: url)
     }
 }
@@ -70,20 +71,52 @@ public struct FeedItem: Sendable, Equatable {
     }
 }
 
+/// Returns or throws at the limit, or when the caller is cancelled, even if the work reacts to neither.
+func withTimeLimit<Output: Sendable>(_ limit: Duration, error: FeedError, _ work: @escaping @Sendable () async throws -> Output) async throws -> Output {
+    let (results, result) = AsyncThrowingStream<Output, any Error>.makeStream()
+    let running = Task.detached {
+        do { result.yield(try await work()) } catch { result.finish(throwing: error) }
+    }
+    let timer = Task.detached {
+        try await Task.sleep(for: limit)
+        result.finish(throwing: error)
+    }
+    defer { running.cancel(); timer.cancel() }
+    for try await output in results { return output }
+    throw CancellationError()
+}
+
 /// Reads RSS and Atom. The content comes from strangers, so every part of it is limited and cleaned.
 public enum FeedParser {
     static let maxTitle = 200
     /// Far more than is shown, but bounded while markup is still inside.
     static let maxField = 8_000
 
-    public static func feed(in data: Data, limit: Int) throws -> (title: String, items: [FeedItem]) {
+    /// One slow website or file cannot hold up the brief: the rest goes on after the time limits.
+    static func loaded(_ url: URL, limit: Int, within time: Duration = .seconds(25), _ load: @escaping BriefMaker.Load) async throws
+        -> (title: String, items: [FeedItem]) {
+        let data = try await withTimeLimit(time, error: FeedError.noConnection) { try await load(url, .feed) }
+        return try await withTimeLimit(.seconds(10), error: FeedError.tooSlow) { try await read(data, limit: limit) }
+    }
+
+    /// Off Swift's few shared threads. Cancelling does not stop a running XMLParser, so the reader looks for it at every element.
+    static func read(_ data: Data, limit: Int) async throws -> (title: String, items: [FeedItem]) {
+        let isStopped = Atomic(false)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global().async { continuation.resume(with: Result { try feed(in: data, limit: limit) { isStopped.load(ordering: .relaxed) } }) }
+            }
+        } onCancel: { isStopped.store(true, ordering: .relaxed) }
+    }
+
+    static func feed(in data: Data, limit: Int, isStopped: @escaping () -> Bool = { false }) throws -> (title: String, items: [FeedItem]) {
         // Feeds need no document type, and one could define entities that expand without end or load files.
-        guard let text = WebText.decoded(data),
-              text.range(of: "<!DOCTYPE", options: .caseInsensitive) == nil,
-              text.range(of: "<!ENTITY", options: .caseInsensitive) == nil else { throw FeedError.notAFeed }
-        // The text that was checked is the text that is parsed, whatever encoding the file declares.
-        let body = text.replacing(#/^\s*<\?xml[^>]*\?>/#, with: "")
-        let reader = Reader(limit: limit), parser = XMLParser(data: Data(body.utf8))
+        // The text that is checked is the text that is parsed: a second declaration after this one is an error, not another encoding.
+        guard let text = WebText.decoded(data) else { throw FeedError.notAFeed }
+        let body = Data(("<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + text.replacing(#/^\s*<\?xml[^>]*\?>/#, with: "")).utf8)
+        // Compared as bytes, because a combining mark after the word would hide it from a comparison of characters.
+        guard body.range(of: Data("<!DOCTYPE".utf8)) == nil, body.range(of: Data("<!ENTITY".utf8)) == nil else { throw FeedError.notAFeed }
+        let reader = Reader(limit: limit, isStopped: isStopped), parser = XMLParser(data: body)
         parser.shouldResolveExternalEntities = false
         parser.externalEntityResolvingPolicy = .never
         parser.delegate = reader
@@ -93,6 +126,7 @@ public enum FeedParser {
 
     private final class Reader: NSObject, XMLParserDelegate {
         let limit: Int
+        let isStopped: () -> Bool
         var items: [FeedItem] = []
         var title = ""
         var isFeed = false
@@ -102,10 +136,11 @@ public enum FeedParser {
         private var itemDepth: Int?
         private var fields: [String: String] = [:]
 
-        init(limit: Int) { self.limit = limit }
+        init(limit: Int, isStopped: @escaping () -> Bool) { (self.limit, self.isStopped) = (limit, isStopped) }
 
         func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?,
                     attributes: [String: String]) {
+            if isStopped() { return parser.abortParsing() }
             path.append(name)
             if path.count == 1 { isFeed = ["rss", "feed", "rdf:RDF"].contains(name) }
             if itemDepth == nil, name == "item" || name == "entry" {

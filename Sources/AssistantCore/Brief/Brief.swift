@@ -69,6 +69,8 @@ public struct BriefMaker: Sendable {
     let day: any BriefDay
     let itemsPerSource: Int
     let language: NewsLanguage
+    /// More than `WebLoader` allows, because looking up a name has no limit of its own.
+    var loadLimit = Duration.seconds(25)
 
     public init(sources: [BriefSource], load: @escaping Load = WebLoader().load, day: any BriefDay = SystemBriefDay(),
                 itemsPerSource: Int = Self.itemsPerSource, language: NewsLanguage = .original) {
@@ -88,7 +90,8 @@ public struct BriefMaker: Sendable {
         let results = await inParallel(sources) { source -> Result<[FeedItem], any Error> in
             do {
                 let limit = BriefSource.warnings.contains(source) ? Self.warningsRead : itemsPerSource
-                return .success(try FeedParser.feed(in: try await load(isEnglish(source) ? BriefSource.metWarningsInEnglish : source.url, .feed), limit: limit).items)
+                let address = isEnglish(source) ? BriefSource.metWarningsInEnglish : source.url
+                return .success(try await FeedParser.loaded(address, limit: limit, within: loadLimit, load).items)
             } catch { return .failure(error) }
         }
         try Task.checkCancellation()
@@ -140,7 +143,7 @@ public struct BriefMaker: Sendable {
         needPage = needPage.filter { brief.news[$0.line].topic != nil } + needPage.filter { brief.news[$0.line].topic == nil }
         let pages = needPage.prefix(Self.maxPages)
         let summaries = await inParallel(Array(pages)) { page in
-            WebText.decoded(try await load(page.link, .page(of: page.feed))).flatMap(WebText.pageSummary)
+            WebText.decoded(try await withTimeLimit(.seconds(10), error: .noConnection) { try await load(page.link, .page(of: page.feed)) }).flatMap(WebText.pageSummary)
         }
         try Task.checkCancellation()
         for (page, summary) in zip(pages, summaries) {
