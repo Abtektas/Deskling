@@ -12,6 +12,39 @@ It chats, and it can use five tools on your Mac:
 
 A new conversation starts with ready-made prompts for common tasks, which are also in the menu next to the message field. Picking one only fills in the field, so you can edit it or add your text before you send it.
 
+## Status of 0.1.0
+
+**Works and was tested**, on one M4 Mac with macOS 27.3, by hand and with 122 unit tests:
+
+- Chat with history, the 12 ready-made prompts, and the five tools with their confirmation
+- Morning Brief at its set time, and later the same day when the app was closed at that time
+- Norwegian news translated to English on the Mac
+
+**Not tested:**
+
+- M1, and macOS 26, where the model's context window is 4,096 tokens instead of 8,192
+- Opening at login after a real restart, waking from real sleep, and a brief after the Mac was off at the set time
+- The brief's notification on screen, and opening the brief by clicking it
+- The note that the app is waiting for macOS while a real permission dialog is open, and the pause that keeps a double-click from allowing the next request
+- The download of the translation languages
+- Opening the ready-made prompts from the menu next to the message field
+- VoiceOver, larger system text, and using Morning Brief with only the keyboard
+
+**Known problems:**
+
+- Translations can be wrong. Read against the Norwegian, 56 of 70 real items were right in English. In Turkish 43 were, so Turkish is not offered. Typical mistakes are wordplay, compound words and headlines without context.
+- News can be under the wrong topic. On 250 headlines that the word rules had not been tuned on, they put 25 in a topic, and 21 of those were right. One rule changed after that count.
+- The same story can appear more than once, because only equal titles are merged.
+- The model is weak at arithmetic, with 9 of 15 answers right. [More results](#what-the-model-is-good-and-bad-at)
+- A file is checked just before it opens. A program that already runs on the Mac could still swap it in the short time between.
+- The security review was not complete, and it was not repeated after the last fixes.
+
+**Missing:**
+
+- A ready-made app to download. You build it from source, and it is not notarized.
+- Mail, and photos in the news
+- Chat in Nynorsk, which Apple does not list among the model's languages
+
 ## Morning Brief
 
 An optional daily page with today's events, reminders that are due or overdue, and news from the feeds you choose. It is off until you turn it on, and no source is chosen for you. Pick from a few ready-made international and Norwegian sources, Norwegian official warnings and public services, or add any RSS or Atom feed by its `https` address.
@@ -24,20 +57,14 @@ The first screen looks like the front page of a newspaper and is meant to be rea
 
 **Official warnings** come from MET Norway (every current one) and Varsom (up to three days old). They cover the whole country, not only where you are. Those for ships and boats are on the page with all warnings. If any are left out, because they are older or there are more than 200, the brief says how many. The brief is made once a day, so a later warning is not in it: check met.no and varsom.no before a trip.
 
-**Norwegian news in English** is an option in the settings, off by default. macOS translates on your Mac with Apple's Translation framework, and asks you first if it has to download the languages. Translations can be wrong. We read 70 real items against the Norwegian: 56 were right in English. In Turkish 43 were, so Turkish is not offered. Typical mistakes are wordplay, compound words and headlines without context. A few terms that came out wrong, such as "Norgespris", stay Norwegian. A translation whose numbers don't match the original is not shown. The brief says when it holds translations, and a click on a story shows the original. For its warnings MET Norway's own English text is used. A translated warning from Varsom always comes with the original when you open it.
+**Norwegian news in English** is an option in the settings, off by default. macOS translates on your Mac with Apple's Translation framework, and asks you first if it has to download the languages. A few terms that came out wrong, such as "Norgespris", stay Norwegian. A translation whose numbers don't match the original is not shown. The brief says when it holds translations, and a click on a story shows the original. For its warnings MET Norway's own English text is used. A translated warning from Varsom always comes with the original when you open it.
 
-**Topics** are chosen by simple word rules on Norwegian headlines. On 250 headlines that the rules had not been tuned on, they put 25 in a topic, and 21 of those were right. The app does not pick what matters to you. We tried, with word rules and with the on-device model, and neither was good enough to hide or promote news: on 195 real items the word rules were right in 10 of 23 picks, and the model in 17 of 36.
+**Topics** are chosen by simple word rules on Norwegian headlines. The app does not pick what matters to you. We tried, with word rules and with the on-device model, and neither was good enough to hide or promote news: on 195 real items the word rules were right in 10 of 23 picks, and the model in 17 of 36.
 
 ## Requirements
 
 - A Mac with Apple silicon, macOS 26 or later, and Apple Intelligence turned on with its model downloaded
 - Xcode 27 or later to build. The Command Line Tools alone are not enough, because they lack the framework's macro plugin.
-
-Tested only on an M4 Mac with macOS 27.3, including the app's windows and permission dialogs. Not tested:
-
-- M1, and macOS 26, where the model's context window is 4,096 tokens instead of 8,192
-- VoiceOver, larger system text, and opening the ready-made prompts from the menu next to the message field
-- Morning Brief: the notification appearing on screen, opening the brief by clicking it, waking from real sleep, opening after a real restart, and the download of the translation languages
 
 ## Build
 
