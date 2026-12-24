@@ -94,52 +94,69 @@ public struct SystemMacActions: MacActions {
 
     public func fileExists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
 
-    public func checkFile(_ path: String) throws -> CheckedFile {
+    public func checkFile(_ path: String) throws -> CheckedFile { try Self.check(path).file }
+
+    private static func check(_ path: String) throws -> (file: CheckedFile, type: UTType) {
         guard let resolved = realpath(path, nil) else { throw MacActionError.notFound(path) }
         defer { free(resolved) }
         let real = String(cString: resolved)
         var info = stat()
         guard lstat(real, &info) == 0 else { throw MacActionError.notFound(path) }
-        guard Self.isSafeToOpen(URL(filePath: real)) else {
+        guard let safe = safeType(of: URL(filePath: real)) else {
             throw MacActionError.notAllowed("only documents, media and folders can be opened, "
                 + "because other files can run code. This one can be shown in Finder")
         }
         // The modification time can be set back by anyone. The change time cannot.
         let times = [info.st_mtimespec, info.st_ctimespec].map { "\($0.tv_sec).\($0.tv_nsec)" }
-        return CheckedFile(path: real, version: "\(info.st_dev) \(info.st_ino) \(info.st_size) \(times)")
+        return (CheckedFile(path: real, version: "\(info.st_dev) \(info.st_ino) \(info.st_size) \(times)", isFolder: safe.isFolder), safe.type)
     }
 
-    public func openFile(_ file: CheckedFile) async throws {
-        guard try checkFile(file.path) == file else {
+    enum Opening: Equatable { case showInFinder, with(app: URL) }
+
+    /// Checks the file again and decides how to open it, without looking at the path another time.
+    static func opening(_ file: CheckedFile) throws -> Opening {
+        let now = try check(file.path)
+        guard now.file == file else {
             throw MacActionError.notAllowed("the file changed after it was checked, so it was not opened")
         }
-        let url = URL(filePath: file.path)
+        if file.isFolder { return .showInFinder }
         // A file can name its own app in an extended attribute, so the app is chosen by type.
-        guard let type = try url.resourceValues(forKeys: [.contentTypeKey]).contentType,
-              let app = NSWorkspace.shared.urlForApplication(toOpen: type) else {
+        guard let app = NSWorkspace.shared.urlForApplication(toOpen: now.type) else {
             throw MacActionError.notFound("an app for this kind of file")
         }
-        try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: .init())
+        return .with(app: app)
+    }
+
+    /// macOS opens by path, so whoever can write to a parent folder can still swap the item after the last check.
+    /// A swapped folder is then only selected in Finder, and a swapped file only read by the app for the checked type.
+    public func openFile(_ file: CheckedFile) async throws {
+        switch try Self.opening(file) {
+        case .showInFinder: try await showInFinder(file.path)
+        case .with(let app): try await NSWorkspace.shared.open([URL(filePath: file.path)], withApplicationAt: app, configuration: .init())
+        }
     }
 
     /// Opening a script, an app, a link file or an installer could run something, which would amount to
     /// a shell tool. New kinds of such files keep appearing, so only known harmless types are accepted.
-    static func isSafeToOpen(_ url: URL) -> Bool {
+    static func isSafeToOpen(_ url: URL) -> Bool { safeType(of: url) != nil }
+
+    private static func safeType(of url: URL) -> (type: UTType, isFolder: Bool)? {
         let keys: Set<URLResourceKey> = [.contentTypeKey, .isDirectoryKey, .isExecutableKey, .isAliasFileKey]
         guard let values = try? url.resourceValues(forKeys: keys), let type = values.contentType,
-              values.isAliasFile != true else { return false }
+              values.isAliasFile != true else { return nil }
         if values.isDirectory == true {
-            if type == .folder || type == .volume { return true }
+            if type == .folder || type == .volume { return (type, true) }
         } else if values.isExecutable == true {
-            return false
+            return nil
         }
         // Both have to match: the name, because apps can declare any type for an extension, and the type,
         // because it decides which app opens the file.
-        guard openableExtensions.contains(url.pathExtension.lowercased()) else { return false }
+        guard openableExtensions.contains(url.pathExtension.lowercased()) else { return nil }
         func isAny(of types: [UTType]) -> Bool { types.contains { type.conforms(to: $0) } }
-        return isAny(of: [.pdf, .image, .audio, .movie, .plainText, .rtf, .rtfd, .json, .epub,
-                          .spreadsheet, .presentation, .compositeContent])
+        let isSafe = isAny(of: [.pdf, .image, .audio, .movie, .plainText, .rtf, .rtfd, .json, .epub,
+                                .spreadsheet, .presentation, .compositeContent])
             && !isAny(of: [.script, .sourceCode, .executable, .application, .bundle])
+        return isSafe ? (type, false) : nil
     }
 
     /// Left out on purpose: source code (Xcode evaluates Package.swift when it opens one), web pages and SVG

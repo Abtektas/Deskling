@@ -11,10 +11,13 @@ public struct CheckedFile: Sendable, Equatable {
     public let path: String
     /// Changes when the file is replaced or edited.
     let version: String
+    /// A folder is only shown in Finder, never opened.
+    let isFolder: Bool
 
-    public init(path: String, version: String) {
+    public init(path: String, version: String, isFolder: Bool = false) {
         self.path = path
         self.version = version
+        self.isFolder = isFolder
     }
 }
 
@@ -28,7 +31,7 @@ public protocol MacActions: Sendable {
     func fileExists(_ path: String) -> Bool
     /// Finds out what opening the path would really open, and throws if that is not safe.
     func checkFile(_ path: String) async throws -> CheckedFile
-    /// Opens the file only if it is still the one that was checked.
+    /// Opens the file, or shows the folder in Finder, only if it is still the one that was checked.
     func openFile(_ file: CheckedFile) async throws
     func showInFinder(_ path: String) async throws
     func systemStatus() async throws -> String
@@ -176,7 +179,7 @@ public actor ToolExecutor {
             }
             let file = try await onMac { try await $0.checkFile(path) }
             try await confirmed(.openFile(path: file.path)) { try await onMac { try await $0.openFile(file) } }
-            return "Opened \(location.display(file.path))"
+            return "\(file.isFolder ? "Shown in Finder:" : "Opened") \(location.display(file.path))"
         }
     }
 

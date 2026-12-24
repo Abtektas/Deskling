@@ -75,7 +75,7 @@ The app itself uses the network only for Morning Brief, and not while that is of
 - Opening a file and creating a reminder need your click in the app. The code enforces this, not the prompt.
 - Opening an installed app, searching files, showing a file in Finder and reading the system status run without a click.
 - There is no shell tool, and no tool that deletes, moves or overwrites files.
-- Only common documents, media and folders are opened as files. Scripts, source code, link files, aliases, installers, web pages and unknown types are only shown in Finder.
+- Only common documents and media are opened. A folder is shown in Finder. Scripts, source code, link files, aliases, installers, web pages and unknown types are only shown in Finder.
 - A document is opened by its usual app. A flaw in that app, or a macro in an old Office file, is outside what this app can check.
 - Links in replies are shown as text and cannot be clicked.
 - News text is untrusted. It is shown as plain text, never reaches the model or a tool, and its links cannot be clicked. The full address of a link shows when you point at "Copy link".

@@ -271,6 +271,22 @@ private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
         await #expect(throws: MacActionError.self) { try await mac.openFile(checked) }
     }
 
+    @Test func aFolderIsOnlyShownAndAFileOpensInTheAppForItsCheckedType() throws {
+        defer { removeFolder() }
+        let mac = SystemMacActions(), docs = folder.appending(path: "p/docs"), other = folder.appending(path: "q")
+        for parent in [docs, other] { try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true) }
+        let checked = try mac.checkFile(docs.path)
+        #expect(try checked.isFolder && SystemMacActions.opening(checked) == .showInFinder)
+        // Another item under the same path, after its parent folder was swapped.
+        try Data("x".utf8).write(to: other.appending(path: "docs"))
+        try FileManager.default.moveItem(at: folder.appending(path: "p"), to: folder.appending(path: "old"))
+        try FileManager.default.moveItem(at: other, to: folder.appending(path: "p"))
+        #expect(throws: MacActionError.self) { try SystemMacActions.opening(checked) }
+        let text = try mac.checkFile(try file("a.txt").path)
+        let app = try #require(NSWorkspace.shared.urlForApplication(toOpen: .plainText))
+        #expect(try !text.isFolder && SystemMacActions.opening(text) == .with(app: app))
+    }
+
     @Test func readsTheRealSystemStatus() async throws {
         let status = try await SystemMacActions().systemStatus()
         #expect(status.contains("Disk:") && status.contains("Memory:") && status.contains("macOS"))
