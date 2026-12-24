@@ -14,7 +14,7 @@ A new conversation starts with ready-made prompts for common tasks, which are al
 
 ## Status of 0.1.0
 
-**Works and was tested**, on one M4 Mac with macOS 27.3, by hand and with 122 unit tests:
+**Works and was tested**, on one M4 Mac with macOS 27.3, by hand and with 125 unit tests:
 
 - Chat with history, the 12 ready-made prompts, and the five tools with their confirmation
 - Morning Brief at its set time, and later the same day when the app was closed at that time
@@ -38,13 +38,27 @@ A new conversation starts with ready-made prompts for common tasks, which are al
 - The model is weak at arithmetic, with 9 of 15 answers right. [More results](#what-the-model-is-good-and-bad-at)
 - The model sometimes copies a very long file path incompletely. The file is then reported as not found, and nothing is opened.
 - A file is checked just before it opens. A program that already runs on the Mac could still swap it in the short time between.
-- The security review was not complete, and it was not repeated after the last fixes.
+- The security review was not complete. A follow-up found four more small problems, which are fixed, but no review was done after those fixes.
 
 **Missing:**
 
 - A ready-made app to download. You build it from source, and it is not notarized.
 - Mail, and photos in the news
 - Chat in Nynorsk, which Apple does not list among the model's languages
+
+## Next steps
+
+| Step | Why | State |
+|---|---|---|
+| Finish the security review | Parts of the code were not covered, and nothing was reviewed after the last fixes | Not started |
+| Test a real restart, sleep, and a Mac that was off at the set time | The brief is meant to be ready without opening the app | Not started |
+| Test on macOS 26 and on M1 | Both should work, but the model's context window is only half as large on macOS 26 | Not started |
+| Check VoiceOver, keyboard use and larger text | Nobody has tried the app with them | Not started |
+| Check the notification on screen | The app sends it, but nobody has seen or clicked it yet | Not started |
+| Merge the same story from several sources | Only equal titles are merged now | Not started |
+| Better topics and translations | 21 of 25 topics and 56 of 70 translations were right | Not started |
+| A ready-made, notarized app to download | Building from source needs Xcode | Idea |
+| Mail summaries, and photos in the news | Both could make the brief more useful, but nothing is decided | Idea |
 
 ## Morning Brief
 
@@ -89,14 +103,15 @@ macOS asks for each one the first time it is needed. Calendar, Reminders and Not
 
 ## Privacy
 
-The app has no analytics. Prompts and replies are processed by the on-device model, never by Private Cloud Compute. Conversations, including the file names that searches found, are stored unencrypted as JSON files in `~/Library/Application Support/Deskling`. Reminders go to your default list, which iCloud may sync.
+The app has no analytics. Prompts and replies are processed by the on-device model, never by Private Cloud Compute. Conversations are stored unencrypted as JSON files in `~/Library/Application Support/Deskling`, a folder that other user accounts cannot open. They include what the tools returned, such as file names and the titles of reminders you created in the chat. Reminders go to your default list, which iCloud may sync.
 
 The app itself uses the network only for Morning Brief, and not while that is off:
 
-- It connects to the feeds you chose. When a feed item has no text, or only a cut-off one, it also reads the summary of that article's page, for at most 10 pages per brief.
-- Those websites see your IP address, the app's name and version, and the macOS network library's version. No cookies or identifiers are sent, and never your events, reminders or conversations.
+- It connects to the feeds you chose, and once to a feed when you add it. When a feed item has no text, or only a cut-off one, it also reads the summary of that article's page, for at most 10 pages per brief.
+- Those websites see your IP address, the app's name and version, and the versions of the macOS network library and system kernel. No cookies or identifiers are sent, and never your events, reminders or conversations.
 - Translation happens on this Mac. Only macOS itself connects, to Apple, if you let it download the languages.
 - The latest brief is stored unencrypted in the same folder, together with your sources, but without your events and reminders. Those are read again each time the brief is shown. Turning the brief off deletes the stored brief and keeps your sources.
+- The app writes one kind of line to the macOS system log: whether notifications are allowed, and when its last ones were delivered. Nothing about their contents or yours.
 
 ## Safety
 
