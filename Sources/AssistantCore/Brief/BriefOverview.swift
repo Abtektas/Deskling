@@ -25,7 +25,7 @@ public struct BriefOverview: Sendable, Equatable {
         }
 
         func hasText(_ index: Int) -> Bool { lines[index].text?.isEmpty == false }
-        func sources(_ index: Int) -> Int { Set([lines[index].source] + (lines[index].alsoIn ?? [])).count }
+        func sources(_ index: Int) -> Int { 1 + (lines[index].others ?? []).count }
         let newest = lines.indices.filter { lines[$0].topic != .officialWarnings }
             .sorted { (lines[$1].date ?? .distantPast, $0) < (lines[$0].date ?? .distantPast, $1) }
         let words = Dictionary(uniqueKeysWithValues: newest.map { ($0, SameStory.words(lines[$0].title)) })

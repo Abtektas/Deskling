@@ -373,14 +373,24 @@ private final class FakeWeb: URLProtocol {
         #expect(brief.news.map(\.title) == ["Ny"] && brief.problems.isEmpty)
     }
 
+    @Test func aSmallWordOrNumberMakesAnotherStory() async throws {
+        let first = ["The water is not safe to drink", "Prisen øker med 5 prosent", "Broen åpner mandag"], second = ["The water is safe to drink", "Prisen øker med 15 prosent", "«Broen åpner mandag».", ]
+        let brief = try await make { url, _ in
+            rss((url.host() == "one.example" ? first : second).map { "<item><title>\($0)</title><description>\(url.host()!)</description><link>https://\(url.host()!)/a</link></item>" }.joined())
+        }
+        #expect(brief.news.map(\.title) == first + second.prefix(2))
+        #expect(brief.news[2].text == "one.example" && brief.news[2].others == [Report(title: "«Broen åpner mandag».", text: "two.example", source: "Two", address: sources[1].url, link: URL(string: "https://two.example/a"))])
+        #expect(BriefScreen(brief, language: .original).stories.flatMap(\.stories).first { $0.id == 2 }?.sources == ["One (one.example)", "Two (two.example)"])
+    }
+
     @Test func mergesTheSameStoryButNotSimilarOnes() async throws {
         let brief = try await make { url, _ in
             url.host() == "one.example"
-                ? rss(dated("Fjellbanen stenges hele helgen etter ras", hoursAgo: 1) + dated("Ulykke i Storvik: to personer skadet", hoursAgo: 1))
+                ? rss(dated("Fjellbanen stenges hele helgen", hoursAgo: 1) + dated("Ulykke i Storvik: to personer skadet", hoursAgo: 1))
                 : rss(dated("Fjellbanen stenges hele helgen", hoursAgo: 1) + dated("Ulykke i Lillevik: en person skadet", hoursAgo: 1))
         }
         #expect(brief.news.count == 3)
-        #expect(brief.news[0].source == "One" && brief.news[0].alsoIn == ["Two"] && brief.news[1].alsoIn == nil)
+        #expect(brief.news[0].source == "One" && brief.news[0].others?.map(\.source) == ["Two"] && brief.news[1].others == nil)
     }
 
     @Test func mergingNeverHidesAStoryOfTheSameSourceOrBehindALongTitle() async throws {
@@ -389,7 +399,7 @@ private final class FakeWeb: URLProtocol {
             url.host() == "one.example" ? rss(dated(long, hoursAgo: 1))
                 : rss(dated("Fjellbanen stenges hele helgen", hoursAgo: 1) + dated("Fjellbanen stenges hele", hoursAgo: 1))
         }
-        #expect(brief.news.count == 3 && brief.news.allSatisfy { $0.alsoIn == nil })
+        #expect(brief.news.count == 3 && brief.news.allSatisfy { $0.others == nil })
     }
 
     @Test func hostileTextIsGroupedQuickly() {
@@ -453,7 +463,7 @@ private final class FakeWeb: URLProtocol {
     func groupsByWords(_ title: String, _ topic: NewsTopic?) { #expect(NewsTopic.of(title: title) == topic) }
 
     @Test func aBriefFromAnEarlierVersionStillLoads() throws {
-        let old = #"{"date":0,"events":[],"reminders":[],"problems":[],"news":[{"title":"T","source":"S"}]}"#
+        let old = #"{"date":0,"events":[],"reminders":[],"problems":[],"news":[{"title":"T","source":"S","alsoIn":["U"]}]}"#
         #expect(try JSONDecoder().decode(Brief.self, from: Data(old.utf8)).news.first?.topic == nil)
     }
 
@@ -709,7 +719,7 @@ private final class FakeWeb: URLProtocol {
     }
 
     private func line(_ title: String, _ source: String = "A", _ topic: NewsTopic? = nil, hoursAgo: Double = 1, alsoIn: [String]? = nil) -> NewsLine {
-        var line = NewsLine(title: title, text: nil, source: source, link: nil, topic: topic, alsoIn: alsoIn)
+        var line = NewsLine(title: title, text: nil, source: source, link: nil, topic: topic, others: alsoIn?.map { Report(title: title, source: $0) })
         line.date = .now - hoursAgo * 3600
         return line
     }

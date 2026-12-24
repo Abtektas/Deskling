@@ -36,15 +36,18 @@ public enum NewsTopic: String, Codable, Sendable, CaseIterable {
 
 /// Finds the same story from two publishers.
 enum SameStory {
+    /// Only the same title counts as the same story: one small word or number can turn it around. Quotation marks,
+    /// kinds of dashes, spaces and a full stop at the end make no difference.
+    static func comparable(_ title: String) -> String {
+        title.precomposedStringWithCompatibilityMapping.lowercased()
+            .replacing(#/["'«»“”„‘’]/#, with: "").replacing(#/[‐‑‒–—−]/#, with: "-")
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ").replacing(#/\.$/#, with: "")
+    }
+
+    /// Loosely the same event. Only for the choice of the first screen, which hides nothing for good.
     static func words(_ title: String) -> Set<String> {
         Set(title.precomposedStringWithCanonicalMapping.lowercased()
             .split { !$0.isLetter && !$0.isNumber }.filter { $0.count > 3 }.map { String($0.prefix(6)) })
-    }
-
-    /// Every word of one title has to be in the other. Two accidents in two towns share most words, and showing
-    /// a story twice is better than hiding another one. For the same reason a long title cannot absorb short ones.
-    static func matches(_ a: Set<String>, _ b: Set<String>) -> Bool {
-        min(a.count, b.count) >= 3 && max(a.count, b.count) <= 2 * min(a.count, b.count) && (a.isSubset(of: b) || b.isSubset(of: a))
     }
 }
 

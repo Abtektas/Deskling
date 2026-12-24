@@ -368,12 +368,18 @@ private struct StoryDetail: View {
                     Text("Machine translation, can be wrong. The original:").type(12, 16, .regular, .default, Paper.tertiary)
                     Text(verbatim: [story.original.title, story.original.text].compactMap(\.self).joined(separator: "\n")).type(13, 19, .regular, .default, Paper.secondary)
                 }
-                Text(verbatim: story.caption).type(12, 16, .regular, .default, Paper.tertiary)
+                Text(verbatim: story.ownCaption).type(12, 16, .regular, .default, Paper.tertiary)
                 HStack(spacing: 16) {
                     if let link = story.link { CopyLink(link: link) }
                     if story.translation == .translated {
                         PageLink(title: isShowingOriginal ? "Show translation" : "Show original") { isShowingOriginal.toggle() }
                     }
+                }
+                ForEach(Array(story.others.enumerated()), id: \.offset) { _, other in
+                    Hairline()
+                    Text("Also in \(other.name)").type(12, 16, .semibold, .default, Paper.secondary)
+                    Text(verbatim: [other.title, other.text].compactMap(\.self).joined(separator: "\n")).type(13, 19)
+                    if let link = other.link { CopyLink(link: link) }
                 }
             }
             .textSelection(.enabled)
@@ -400,6 +406,9 @@ private struct CopyLink: View {
 }
 
 private extension BriefScreen.Story {
+    /// Only the source whose text is shown.
+    var ownCaption: String { [sources[0], age].compactMap(\.self).joined(separator: " · ") }
+
     /// "NRK · 2 h ago"
     var caption: String {
         let source = sources.count > 2 ? String(localized: "\(sources[0]) and \(sources.count - 1) others") : sources.formatted(.list(type: .and))

@@ -26,6 +26,8 @@ public struct BriefScreen: Sendable, Equatable {
         public var translation: Translation
         /// The names to show: the story's own source first, then the others that report it.
         public var sources: [String]
+        /// What the others wrote, so that no text is taken for theirs.
+        public var others: [Report]
         /// How old the story was when the brief was made, so that it stays true while the window is open.
         public var age: String?
         public var link: URL?
@@ -68,7 +70,7 @@ public struct BriefScreen: Sendable, Equatable {
             let translated = isNeeded ? line.english.flatMap { english in english.title.map { Story.Words(title: $0, text: english.text) } } : nil
             return Story(id: index, topic: line.topic, shown: translated ?? original, original: original,
                          translation: translated != nil ? .translated : isNeeded ? .missing : .notNeeded,
-                         sources: [BriefSource.label(line.source, at: line.address, isShort: true)] + (line.alsoIn ?? []),
+                         sources: [BriefSource.label(line.source, at: line.address, isShort: true)] + (line.others ?? []).map(\.name), others: line.others ?? [],
                          age: line.date.flatMap { Self.age(from: $0, to: brief.date) }, link: line.link)
         }
         func group(_ heading: Group.Heading, _ lines: [Int]) -> Group? {

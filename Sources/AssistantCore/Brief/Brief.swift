@@ -1,6 +1,17 @@
 import EventKit
 import Foundation
 
+/// What another source wrote under the same title.
+public struct Report: Codable, Sendable, Equatable {
+    public var title: String
+    public var text: String?
+    public var source: String
+    public var address: URL?
+    public var link: URL?
+
+    public var name: String { BriefSource.label(source, at: address, isShort: true) }
+}
+
 /// One news item, in the publisher's own words.
 public struct NewsLine: Codable, Sendable, Equatable {
     public var title: String
@@ -11,8 +22,9 @@ public struct NewsLine: Codable, Sendable, Equatable {
     public var link: URL?
     /// Nil when no topic fits. Optional also so that a brief saved by an earlier version can still be read.
     public var topic: NewsTopic?
-    /// Other sources with the same story.
-    public var alsoIn: [String]?
+    /// Other sources with the same title, each with its own text and link. Not read from briefs of earlier versions,
+    /// which kept only the names, under `alsoIn`.
+    public var others: [Report]?
     public var date: Date?
     /// True when a translation into English makes sense.
     public var isNorwegian: Bool?
@@ -107,7 +119,7 @@ public struct BriefMaker: Sendable {
         let feeds = results.map { try? $0?.get() }
         var needPage: [(line: Int, link: URL, feed: URL)] = []
         var leftOut = 0
-        var stories: [(words: Set<String>, line: Int)] = []
+        var stories: [String: [Int]] = [:]
         for (source, items) in zip(sources, feeds) {
             guard let items else {
                 brief.problems.append(String(localized: "Couldn't read \(source.label)."))
@@ -119,14 +131,15 @@ public struct BriefMaker: Sendable {
                 : recent(items, at: now)
             if isWarning { leftOut += items.count - recent.count }
             for item in recent {
-                let words = SameStory.words(item.title)
+                let title = SameStory.comparable(item.title)
                 // Warnings for two places can have nearly the same title, so they are never merged.
                 // Two items of one source are two stories.
-                if !isWarning, let same = stories.first(where: { story in
-                    let first = brief.news[story.line]
-                    return first.source != source.name && first.alsoIn?.contains(source.name) != true && SameStory.matches(story.words, words)
-                })?.line {
-                    brief.news[same].alsoIn = (brief.news[same].alsoIn ?? []) + [source.name]
+                // Short titles such as "Live" are used for anything.
+                if !isWarning, SameStory.words(item.title).count >= 3, let same = stories[title]?.first(where: { line in
+                    brief.news[line].address != source.url && brief.news[line].others?.contains { $0.address == source.url } != true
+                }) {
+                    brief.news[same].others = (brief.news[same].others ?? []) + [Report(
+                        title: item.title, text: WebText.shown(item.text, title: item.title), source: source.name, address: source.url, link: item.link)]
                     continue
                 }
                 let text = WebText.shown(item.text, title: item.title)
@@ -134,7 +147,7 @@ public struct BriefMaker: Sendable {
                 if text == nil || (text == item.text && item.text.hasSuffix("…")), let link = item.link, WebLoader.isSameSite(link, source.url) {
                     needPage.append((brief.news.count, link, source.url))
                 }
-                if !isWarning { stories.append((words, brief.news.count)) }
+                if !isWarning { stories[title, default: []].append(brief.news.count) }
                 var line = NewsLine(title: item.title, text: text, source: source.name, address: source.url, link: item.link)
                 if isWarning { (line.title, line.text) = OfficialWarning.withoutTimes(item.title, text: text.map { OfficialWarning.localTimes(in: $0, now: now) }, now: now) }
                 line.topic = isWarning ? .officialWarnings : NewsTopic.of(title: item.title)
