@@ -96,6 +96,8 @@ struct ChatView: View {
             if model.respondingIn == conversation.id, let request = model.confirmations.current,
                let id = model.confirmations.currentID {
                 ConfirmationView(request: request) { model.confirmations.answer($0, for: id) }.id(id)
+                    // The messages above give way first.
+                    .layoutPriority(1)
             }
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle").padding(8)
@@ -238,43 +240,5 @@ struct TurnView: View {
             }
         }
         .textSelection(.enabled)
-    }
-}
-
-struct ConfirmationView: View {
-    let request: ConfirmationRequest
-    let answer: (Bool) -> Void
-    /// A double-click on one request must not accept the next one, which appears in the same place.
-    @State private var isReady = false
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "hand.raised.fill").font(.title2).foregroundStyle(.orange).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                switch request {
-                case .openFile(let path):
-                    Text("Open this file?").font(.headline)
-                    Text(verbatim: path.showingHiddenCharacters)
-                case .createReminder(let title, let due):
-                    Text("Create this reminder?").font(.headline)
-                    Text(verbatim: title.showingHiddenCharacters)
-                    if let due { Text(due, format: Date.FormatStyle(date: .complete, time: .shortened)) }
-                }
-                Text("Nothing happens until you choose.").font(.callout).foregroundStyle(.secondary)
-            }
-            .textSelection(.enabled)
-            Spacer()
-            Button("Cancel") { answer(false) }.keyboardShortcut(.cancelAction)
-            Button("Allow") { answer(true) }.buttonStyle(.borderedProminent).disabled(!isReady)
-        }
-        .controlSize(.large)
-        .task {
-            try? await Task.sleep(for: .seconds(0.7))
-            isReady = true
-        }
-        .padding()
-        .background(.orange.opacity(0.12), in: .rect(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).stroke(.orange.opacity(0.4)) }
-        .padding([.horizontal, .top])
     }
 }

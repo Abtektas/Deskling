@@ -101,6 +101,7 @@
 "Pull out details" = "Pull out details";
 "Pull out the names, phone numbers and email addresses written in this text:" = "Pull out the names, phone numbers and email addresses written in this text:";
 "Puts this prompt in the message field" = "Puts this prompt in the message field";
+"Read to the end to allow this." = "Read to the end to allow this.";
 "Ready to send, or change the details first." = "Ready to send, or change the details first.";
 "Ready-made prompts" = "Ready-made prompts";
 "Remind me to call the dentist tomorrow at 3 PM." = "Remind me to call the dentist tomorrow at 3 PM.";
@@ -116,6 +117,7 @@
 "Send" = "Send";
 "Set Up…" = "Set Up…";
 "Settings…" = "Settings…";
+"Show more" = "Show more";
 "Show Norwegian news in" = "Show Norwegian news in";
 "Show all %lld" = "Show all %lld";
 "Show less" = "Show less";
