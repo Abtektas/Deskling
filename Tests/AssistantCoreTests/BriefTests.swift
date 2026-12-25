@@ -419,6 +419,42 @@ private final class FakeWeb: URLProtocol {
         #expect(brief.news[0].source == "One" && brief.news[0].others?.map(\.source) == ["Two"] && brief.news[1].others == nil)
     }
 
+    @Test func mergesTheSameStoryUnderAnotherTitleAndKeepsBothTexts() async throws {
+        let text = "Fjellbanen stenges hele helgen fordi skinnene ved Storvik må byttes, opplyser direktøren"
+        let brief = try await make { url, _ in
+            rss(url.host() == "one.example" ? item("Fjellbanen stenges hele helgen", text) : item("Direktøren: Fjellbanen stenges hele helgen", "\(text) i dag."))
+        }
+        #expect(brief.news.map(\.title) == ["Fjellbanen stenges hele helgen"])
+        #expect(brief.news[0].others?.map(\.title) == ["Direktøren: Fjellbanen stenges hele helgen"] && brief.news[0].others?.first?.text == "\(text) i dag.")
+        #expect(BriefScreen(brief, language: .original).stories.flatMap(\.stories).map(\.sources.count) == [2])
+    }
+
+    /// A story shown twice is better than one that is hidden under a wrong title.
+    @Test(arguments: [
+        // Another number, a small word, other texts, hardly any text, and one shared word.
+        ("Fjellbanen stenges i 3 dager", "Fjellbanen stenges i 13 dager", true), ("Vannet i Storvik kan drikkes igjen", "Vannet i Storvik kan ikke drikkes igjen", true),
+        ("Ulykke i Storvik i natt", "Ulykke i Storvik i kveld", false), ("Fjellbanen er stengt", "Fjellbanen åpner", true),
+    ]) func keepsStoriesApartWhenInDoubt(_ first: String, _ second: String, _ hasSameText: Bool) async throws {
+        let text = "Kommunen melder at arbeidet fortsetter gjennom hele helgen ifølge direktøren"
+        let brief = try await make { url, _ in
+            rss(url.host() == "one.example" ? item(first, text) : item(second, hasSameText ? text : "Politiet leter etter vitner som kjørte forbi stedet før midnatt lørdag"))
+        }
+        #expect(brief.news.map(\.title) == [first, second])
+        let bare = try await make { url, _ in rss(item(url.host() == "one.example" ? "Fjellbanen stenges hele helgen" : "Nå stenges Fjellbanen hele helgen", "")) }
+        #expect(bare.news.count == 2)
+    }
+
+    @Test func comparingManyStoriesIsQuick() async throws {
+        let date = Date.now.formatted(.iso8601), sources = (0..<12).map { BriefSource(name: "S\($0)", url: URL(string: "https://s\($0).example")!) }
+        let took = try await ContinuousClock().measure {
+            let brief = try await BriefMaker(sources: sources, load: { url, _ in
+                rss((0..<50).map { "<item><title>Samme ord kommer igjen hver gang\(String(repeating: "!", count: $0))\(url.host()!.hasPrefix("s1.") ? "" : "?")</title><description>\(String(repeating: "samme lange tekst igjen ", count: 100))</description><pubDate>\(date)</pubDate></item>" }.joined())
+            }, day: Day()).make()
+            #expect(brief.news.count + brief.news.reduce(0) { $0 + ($1.others ?? []).count } == 12 * BriefMaker.itemsPerSource)
+        }
+        #expect(took < .seconds(5))
+    }
+
     @Test func mergingNeverHidesAStoryOfTheSameSourceOrBehindALongTitle() async throws {
         let long = "Fjellbanen stenges hele helgen brannen kommune skole marked sommer vinter havna"
         let brief = try await make { url, _ in
@@ -967,6 +1003,21 @@ private final class FakeWeb: URLProtocol {
         #expect(texts.map(\.title) == ["EN Nå kan du sjekke Norgespris 2027", "EN Stenger lille julaften", nil, "EN Norgespriser"])
         #expect(texts[0].text == "EN Norgespris og Norgespris")
         #expect(asked.withLock { !$0.joined().contains(#/(?i)norgespris(en)?\b|julaften/#) })
+    }
+
+    /// Every hidden term comes back as it was meant, also with an "s" that shows possession.
+    @Test func namesThatTranslateWronglyComeBack() async throws {
+        let translator = NewsTranslator { texts in texts.map { $0.replacing(#/(\b(?:Mel|Pel|Kan|Gal)\p{L}+)s\b/#) { "\($0.1)s's" } } }
+        for (norwegian, shown) in [
+            ("Støres jul", "Støre's jul"), ("Høyre og Venstre er enige", "Høyre og Venstre er enige"), ("Vestlandets største", "Vestlandet's største"),
+            ("Andre juledag er alt åpent", "Andre juledag er alt åpent"), ("Pinnekjøttet er dyrt", "Pinnekjøtt er dyrt"), ("Vipps-trøbbel i Innlandet", "Vipps-trøbbel i Innlandet"),
+            ("Rødt sier nei", "Rødt sier nei"), ("Krav om nettleien", "Krav om nettleie"),
+        ] { #expect(try await translator.translate([line(norwegian)]).first?.title == shown, "\(norwegian)") }
+        // Words that are no party.
+        for text in ["Rødt nivå for flom", "Snu til høyre og venstre", "Rødt kort til keeperen", "Vippsnummer"] { #expect(KeptTerm.hide(in: text) == text) }
+        // Each has a stand-in of its own, and none is a part of another.
+        let hidden = KeptTerm.allCases.map { KeptTerm.hide(in: $0.rawValue) }
+        #expect(hidden.allSatisfy { one in !KeptTerm.allCases.map(\.rawValue).contains(one) && hidden.count { $0.contains(one) } == 1 })
     }
 
     @Test func translatesTheGivenLinesOnceAndOnlyNorwegian() {

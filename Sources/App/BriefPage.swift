@@ -39,8 +39,15 @@ private struct Ink {
 
 private extension View {
     func type(_ size: CGFloat, _ height: CGFloat, _ weight: Font.Weight = .regular, _ design: Font.Design = .default, _ color: Color = Paper.text) -> some View {
-        font(.system(size: size, weight: weight, design: design)).lineHeight(.exact(points: height)).foregroundStyle(color)
+        modifier(Typeset(font: .system(size: size, weight: weight, design: design), height: height)).foregroundStyle(color)
     }
+}
+
+private struct Typeset: ViewModifier {
+    let font: Font, height: CGFloat
+    @Environment(\.textScale) private var scale
+
+    func body(content: Content) -> some View { content.scaledFont(font).lineHeight(.exact(points: height * scale)) }
 }
 
 private struct Hairline: View {
@@ -69,7 +76,7 @@ private struct SectionHeading: View {
         VStack(alignment: .leading, spacing: 0) {
             if hasLine { Rectangle().fill(color).frame(height: 2).accessibilityHidden(true).padding(.bottom, 12) }
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                if let symbol { Image(systemName: symbol).font(.system(size: size - 4)).foregroundStyle(Paper.secondary).accessibilityHidden(true) }
+                if let symbol { Image(systemName: symbol).scaledFont(.system(size: size - 4)).foregroundStyle(Paper.secondary).accessibilityHidden(true) }
                 title.type(size, size + 5, .semibold, .serif, color).accessibilityAddTraits(.isHeader)
                 if let count {
                     Spacer()
@@ -93,7 +100,7 @@ private struct Panel<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).accessibilityHidden(true)
+                Image(systemName: symbol).scaledFont(.system(size: 14, weight: .semibold)).accessibilityHidden(true)
                 Text(title).type(17, 22, .semibold, .serif, color).accessibilityAddTraits(.isHeader)
             }
             .foregroundStyle(color)
@@ -111,13 +118,15 @@ struct BriefPage: View {
     let screen: BriefScreen
     let runner: BriefRunner
     let open: (BriefPart) -> Void
+    /// Widths that hold text grow with it, so that bigger text gives one column sooner.
+    @Environment(\.textScale) private var scale
     @State private var width: CGFloat = 964
     @State private var height: CGFloat = 748
     /// The date and the thick line above the columns, and a margin below them.
     private static let aroundColumns: CGFloat = 108
 
     var body: some View {
-        let isNarrow = width < Self.narrow
+        let isNarrow = width < Self.narrow * scale
         PaperPage {
             VStack(alignment: .leading, spacing: 0) {
                 header(isNarrow).padding(.top, 14).padding(.bottom, 14)
@@ -133,12 +142,12 @@ struct BriefPage: View {
                     HStack(alignment: .top, spacing: 0) {
                         main(isNarrow: false).readTogether().padding(.trailing, 28).frame(maxWidth: .infinity, alignment: .topLeading)
                         // As many short headlines as the window has room for, so that the link to all stories is in sight.
-                        WithHeight(height: height - Self.aroundColumns) {
+                        WithHeight(height: height - Self.aroundColumns * scale) {
                             ViewThatFits(in: .vertical) {
                                 ForEach((1...max(screen.inShort.count, 1)).reversed(), id: \.self) { rail(shortCount: $0) }
                             }
                         }
-                        .frame(width: 276, alignment: .topLeading)
+                        .frame(width: 276 * scale, alignment: .topLeading)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -154,7 +163,7 @@ struct BriefPage: View {
                 }
             }
             // On a very wide window the lines would get too long, and the lead would stand beside an empty area.
-            .frame(maxWidth: 1040)
+            .frame(maxWidth: 1040 * scale)
             .padding(.horizontal, isNarrow ? 24 : 36).padding(.bottom, 32)
             .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -296,14 +305,14 @@ struct BriefPage: View {
             }
         } else if let none = screen.noAlerts {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Image(systemName: "checkmark.circle").font(.system(size: 12)).accessibilityHidden(true)
+                Image(systemName: "checkmark.circle").scaledFont(.system(size: 12)).accessibilityHidden(true)
                 Text(verbatim: none)
             }
             .type(13, 18, .regular, .default, Paper.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
         if !screen.alertProblems.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Image(systemName: "exclamationmark.circle").font(.system(size: 12)).accessibilityHidden(true)
+                Image(systemName: "exclamationmark.circle").scaledFont(.system(size: 12)).accessibilityHidden(true)
                 Text(verbatim: (screen.alertProblems + [String(localized: "There may be official warnings that are not shown.")]).joined(separator: " "))
             }
             .type(13, 18, .regular, .default, Paper.secondary).frame(maxWidth: .infinity, alignment: .leading)
@@ -398,6 +407,7 @@ enum BriefPart: Hashable {
 struct BriefPartPage: View {
     let part: BriefPart
     let screen: BriefScreen
+    @Environment(\.textScale) private var scale
     private var groups: [BriefScreen.Group] {
         switch part {
         case .alerts: screen.alerts
@@ -436,7 +446,7 @@ struct BriefPartPage: View {
                     }
                     if part == .alerts { AlertsLeftOut(screen: screen).padding(.top, 24) }
                 }
-                .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: .infinity)
+                .frame(maxWidth: 640 * scale).padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: .infinity)
             }
             .onAppear {
                 if case .stories(let heading?) = part { page.scrollTo(heading, anchor: .top) }
@@ -485,6 +495,7 @@ private struct PageLink: View {
 private struct EntryList: View {
     let entries: [BriefScreen.Entry]
     static let entriesShown = 5
+    @Environment(\.textScale) private var scale
     @State private var isShowingAll = false
 
     var body: some View {
@@ -492,9 +503,9 @@ private struct EntryList: View {
             ForEach(Array(entries.prefix(isShowingAll ? .max : Self.entriesShown).enumerated()), id: \.offset) { _, entry in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     switch entry.kind {
-                    case .allDay: time(Text("All day")).frame(width: 46, alignment: .leading)
-                    case .at(let start): time(Text(start, format: .dateTime.hour().minute())).frame(width: 46, alignment: .leading)
-                    case .today, .overdue: Image(systemName: "circle").font(.system(size: 13)).foregroundStyle(Ink.reminders.color).accessibilityHidden(true)
+                    case .allDay: time(Text("All day")).frame(width: 46 * scale, alignment: .leading)
+                    case .at(let start): time(Text(start, format: .dateTime.hour().minute())).frame(width: 46 * scale, alignment: .leading)
+                    case .today, .overdue: Image(systemName: "circle").scaledFont(.system(size: 13)).foregroundStyle(Ink.reminders.color).accessibilityHidden(true)
                     }
                     Text(verbatim: entry.title + (entry.count > 1 ? " ×\(entry.count)" : "")).type(14, 20).lineLimit(2).help(Text(verbatim: entry.title))
                     switch entry.kind {
@@ -586,6 +597,7 @@ private struct StoryButton: View {
     enum Size { case lead, leadNarrow, grid, short, alert, list }
     let story: BriefScreen.Story
     let size: Size
+    @Environment(\.textScale) private var scale
     @State private var isOpen = false
     @State private var isHovered = false
 
@@ -610,8 +622,8 @@ private struct StoryButton: View {
         case .lead, .leadNarrow:
             let isNarrow = size == .leadNarrow
             VStack(alignment: .leading, spacing: 0) {
-                title.type(isNarrow ? 34 : 44, isNarrow ? 38 : 48, .semibold, .serif).lineLimit(3).frame(maxWidth: 580, alignment: .leading)
-                text?.type(18, 26, .regular, .serif, Paper.secondary).lineLimit(3).frame(maxWidth: 560, alignment: .leading).padding(.top, 12)
+                title.type(isNarrow ? 34 : 44, isNarrow ? 38 : 48, .semibold, .serif).lineLimit(3).frame(maxWidth: 580 * scale, alignment: .leading)
+                text?.type(18, 26, .regular, .serif, Paper.secondary).lineLimit(3).frame(maxWidth: 560 * scale, alignment: .leading).padding(.top, 12)
                 caption.padding(.top, 7)
             }
         case .grid:
@@ -644,6 +656,7 @@ private struct StoryButton: View {
 
 private struct StoryDetail: View {
     let story: BriefScreen.Story
+    @Environment(\.textScale) private var scale
     @State private var isShowingOriginal = false
 
     var body: some View {
@@ -676,7 +689,7 @@ private struct StoryDetail: View {
             .frame(maxWidth: .infinity, alignment: .leading).padding(20)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(width: 420).frame(maxHeight: 460).fixedSize(horizontal: false, vertical: true)
+        .frame(width: 420 * scale).frame(maxHeight: 460 * scale).fixedSize(horizontal: false, vertical: true)
         .background { Paper.background.ignoresSafeArea() }
     }
 }

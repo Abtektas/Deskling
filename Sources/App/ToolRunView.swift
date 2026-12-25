@@ -20,11 +20,11 @@ struct ToolRunView: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityValue(Text(status)).accessibilityAddTraits(.isStaticText)
-            Text(verbatim: run.output).font(.callout).foregroundStyle(.secondary)
+            Text(verbatim: run.output).scaledFont(.callout).foregroundStyle(.secondary)
                 .lineLimit(isLong && !isOpen ? Self.foldedLines : nil)
             if isLong {
                 Button(isOpen ? "Show less" : "Show the whole result (\(lineCount) lines)") { isOpen.toggle() }
-                    .buttonStyle(.link).font(.callout)
+                    .buttonStyle(.link).scaledFont(.callout)
             }
         }
         .padding(10)
@@ -38,6 +38,7 @@ struct ToolRunView: View {
         case "openFile": Text("Open a file")
         case "systemStatus": Text("Check this Mac")
         case "createReminder": Text("Create a reminder")
+        case "calculate": Text("Calculate")
         default: Text(verbatim: run.tool)
         }
     }

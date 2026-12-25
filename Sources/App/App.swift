@@ -42,7 +42,7 @@ struct AssistantApp: App {
 
     var body: some Scene {
         Window(Text(verbatim: appName), id: mainWindow) {
-            ContentView(model: model, brief: brief).background(FrameKeeper())
+            ContentView(model: model, brief: brief).followsTextSize().background(FrameKeeper())
         }
         .defaultSize(width: 1180, height: 800)
         // Not in the window: opened at login after its window was closed, the app has none, and a click on the notification needs one.
@@ -56,6 +56,7 @@ struct AssistantApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Conversation") { model.newConversation() }.keyboardShortcut("n")
             }
+            TextSizeCommands()
         }
     }
 }
@@ -128,7 +129,7 @@ struct ChatView: View {
             }
             if ReadyPrompt.isMissingText(draft) {
                 Text("Paste or type your text below the instruction, then send.")
-                    .font(.callout).foregroundStyle(.secondary).padding(.top, 8)
+                    .scaledFont(.callout).foregroundStyle(.secondary).padding(.top, 8)
             }
             HStack(alignment: .bottom) {
                 ReadyPromptsMenu(pick: pick)
@@ -182,15 +183,15 @@ struct ReadyPromptsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("What can I help with?").font(.title2).bold().accessibilityAddTraits(.isHeader)
+                Text("What can I help with?").scaledFont(.title2).bold().accessibilityAddTraits(.isHeader)
                 Text("Type a message below, or start with a ready-made prompt. You can change it before you send it. Conversations stay on this Mac.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(ReadyPrompt.Group.allCases, id: \.self) { group in
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: group.title).font(.headline).accessibilityAddTraits(.isHeader)
-                        Text(verbatim: group.explanation).font(.callout).foregroundStyle(.secondary)
+                        Text(verbatim: group.title).scaledFont(.headline).accessibilityAddTraits(.isHeader)
+                        Text(verbatim: group.explanation).scaledFont(.callout).foregroundStyle(.secondary)
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 8)], spacing: 8) {
                         ForEach(ReadyPrompt.all.filter { $0.group == group }) { ready in
@@ -219,7 +220,7 @@ struct ReadyPromptsMenu: View {
     let pick: (ReadyPrompt) -> Void
 
     var body: some View {
-        Menu("Ready-made prompts", systemImage: "lightbulb") {
+        Menu {
             ForEach(ReadyPrompt.Group.allCases, id: \.self) { group in
                 Section(group.title) {
                     ForEach(ReadyPrompt.all.filter { $0.group == group }) { ready in
@@ -227,12 +228,15 @@ struct ReadyPromptsMenu: View {
                     }
                 }
             }
+        } label: {
+            Image(systemName: "lightbulb")
         }
-        .labelStyle(.iconOnly)
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Ready-made prompts")
         .accessibilityLabel("Ready-made prompts")
+        // Without this, macOS leaves out a menu that shows only an icon, and VoiceOver never finds it.
+        .accessibilityHidden(false)
     }
 }
 
@@ -253,13 +257,13 @@ struct TurnView: View {
                 Label { Text(verbatim: appName) } icon: { Image(systemName: "sparkles") }.fontWeight(.semibold)
                 if !responding && !turn.reply.isEmpty { CopyButton(title: "Copy reply", text: String(ReplyMarkdown.attributed(turn.reply).characters)) }
             }
-            .font(.callout).foregroundStyle(.secondary)
+            .scaledFont(.callout).foregroundStyle(.secondary)
             ForEach(turn.toolRuns) { ToolRunView(run: $0) }
             if !turn.reply.isEmpty { Text(ReplyMarkdown.attributed(turn.reply)).lineSpacing(3) }
             if responding { ProgressView().controlSize(.small).accessibilityLabel("Writing a reply") }
             if responding && waiting {
                 Text("Waiting for macOS. If a permission dialog is open, answer it to continue.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .scaledFont(.callout).foregroundStyle(.secondary)
             }
             if let failure = turn.failure {
                 Label(failure, systemImage: "exclamationmark.circle").foregroundStyle(.secondary)

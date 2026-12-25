@@ -1,7 +1,7 @@
 import EventKit
 import Foundation
 
-/// What another source wrote under the same title.
+/// What another source wrote about the same story.
 public struct Report: Codable, Sendable, Equatable {
     public var title: String
     public var text: String?
@@ -22,7 +22,7 @@ public struct NewsLine: Codable, Sendable, Equatable {
     public var link: URL?
     /// Nil when no topic fits. Optional also so that a brief saved by an earlier version can still be read.
     public var topic: NewsTopic?
-    /// Other sources with the same title, each with its own text and link. Not read from briefs of earlier versions,
+    /// Other sources with the same story, each with its own text and link. Not read from briefs of earlier versions,
     /// which kept only the names, under `alsoIn`.
     public var others: [Report]?
     public var date: Date?
@@ -200,7 +200,7 @@ public struct BriefMaker: Sendable {
         let feeds = results.map { try? $0?.get() }
         var needPage: [(line: Int, link: URL, feed: URL)] = []
         var leftOut = 0, elsewhere = 0
-        var stories: [String: [Int]] = [:]
+        var stories: [String: [Int]] = [:], reports: [Int: SameStory.Report] = [:], byWord: [String: [Int]] = [:]
         for (source, items) in zip(sources, feeds) {
             guard var items else {
                 brief.problems.append(source.failure)
@@ -218,13 +218,19 @@ public struct BriefMaker: Sendable {
                 : recent(items, at: now)
             if isWarning { leftOut += items.count - recent.count }
             for item in recent {
-                let title = SameStory.comparable(item.title)
+                let title = SameStory.comparable(item.title), report = SameStory.Report(title: item.title, text: item.text)
+                func isFromOthers(_ line: Int) -> Bool {
+                    brief.news[line].address != source.url && brief.news[line].others?.contains { $0.address == source.url } != true
+                }
+                /// A title of three words or more that is the same, or else the first story with nearly the same words.
+                func sameStory() -> Int? {
+                    if report.keys.count >= 3, let same = stories[title]?.first(where: isFromOthers) { return same }
+                    return Set(report.keys.flatMap { byWord[$0] ?? [] }).sorted().first { isFromOthers($0) && reports[$0]?.isSame(as: report) == true }
+                }
                 // Warnings for two places can have nearly the same title, so they are never merged.
                 // Two items of one source are two stories.
                 // Short titles such as "Live" are used for anything.
-                if !isWarning, SameStory.words(item.title).count >= 3, let same = stories[title]?.first(where: { line in
-                    brief.news[line].address != source.url && brief.news[line].others?.contains { $0.address == source.url } != true
-                }) {
+                if !isWarning, let same = sameStory() {
                     brief.news[same].others = (brief.news[same].others ?? []) + [Report(
                         title: item.title, text: WebText.shown(item.text, title: item.title), source: source.name, address: source.url, link: item.link)]
                     continue
@@ -234,7 +240,11 @@ public struct BriefMaker: Sendable {
                 if text == nil || (text == item.text && item.text.hasSuffix("…")), let link = item.link, WebLoader.isSameSite(link, source.url) {
                     needPage.append((brief.news.count, link, source.url))
                 }
-                if !isWarning { stories[title, default: []].append(brief.news.count) }
+                if !isWarning {
+                    stories[title, default: []].append(brief.news.count)
+                    reports[brief.news.count] = report
+                    for word in report.keys { byWord[word, default: []].append(brief.news.count) }
+                }
                 var line = NewsLine(title: item.title, text: text, source: source.name, address: source.url, link: item.link)
                 if isWarning { (line.title, line.text) = OfficialWarning.withoutTimes(item.title, text: text.map { OfficialWarning.localTimes(in: $0, now: now) }, now: now) }
                 line.topic = isWarning ? .officialWarnings : NewsTopic.of(title: item.title)

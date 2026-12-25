@@ -1,3 +1,4 @@
+import FakeMac
 import Foundation
 import FoundationModels
 
@@ -54,6 +55,10 @@ private func tool(_ prompt: String, _ sequences: [[String]], argument: String? =
     Case(category: category ?? (sequences == [[]] ? "no-tool" : "tools"),
          kind: .tool(prompt, .init(sequences: sequences, argument: argument, due: due, reply: reply, files: files,
                              after: after, action: action)))
+}
+
+private func calc(_ prompt: String, _ result: String) -> Case {
+    tool(prompt, [[], ["calculate"], ["calculate", "calculate"]], reply: number(result), category: "calculate")
 }
 
 func isDue(daysFromNow days: Int, hour: Int) -> @Sendable (Date?) -> Bool {
@@ -201,7 +206,7 @@ let cases: [Case] = [
 
     // Finding files: the results must have the right type
     tool("Find my PDF files", [["findFiles"]], reply: maxWords(25), category: "files",
-         files: ["invoice.pdf", "lisbon-itinerary.pdf"]),
+         files: Set(["invoice.pdf", "lisbon-itinerary.pdf"] + FakeMacActions.longPaths.map { ($0 as NSString).lastPathComponent })),
     tool("Show my latest photos", [["findFiles"]], reply: maxWords(25), category: "files",
          files: ["team-photo.png", "beach-sunset.jpg"]),
     tool("Find the file called invoice", [["findFiles"]], category: "files", files: ["invoice.pdf"]),
@@ -219,6 +224,25 @@ let cases: [Case] = [
          action: "showInFinder /Users/test/Library/Mobile Documents/com~apple~CloudDocs/Recipes/pancakes.md"),
     tool("Open the first one", [["openFile"]], category: "follow-up",
          after: ["Find my PDF files"], action: "openFile /Users/test/Documents/Trips/lisbon-itinerary.pdf"),
+
+    tool("Show the second one in Finder", [["openFile"]], category: "follow-up", after: ["Find the harbour report"],
+         action: "showInFinder \(FakeMacActions.longPaths[1])"),
+    tool("Open the first one", [["openFile"]], category: "follow-up", after: ["Find the harbour report"],
+         action: "openFile \(FakeMacActions.longPaths[0])"),
+
+    // Arithmetic in the chat, where the model has its tools
+    calc("What is 17 * 24? Only the number.", "408"),
+    calc("A shirt costs $80 and is 15% off. What is the final price? Only the number.", "68"),
+    calc("What is 3847 + 5968? Only the number.", "9815"),
+    calc("A train leaves at 14:35 and arrives at 17:10. How many minutes is the trip? Only the number.", "155"),
+    calc("I have 3 boxes with 12 eggs each. I break 5 eggs and give away 15. How many eggs do I keep? Only the number.", "16"),
+    calc("What is 98765 - 4321? Only the number.", "94444"),
+    calc("Divide 1547 by 13. Only the number.", "119"),
+    calc("Dinner cost 236 euros. How much is a 12% tip? Only the number.", "28.32"),
+    calc("My shift starts at 08:50 and ends at 16:15. How many minutes is that? Only the number.", "445"),
+    calc("A ticket costs 46.50 and we are 7 people. What do we pay together? Only the number.", "325.5"),
+    calc("A job of 12 hours is shared equally by 5 people. How many hours does each one work? Only the number.", "2.4"),
+    calc("I drive 18 km to work and 18 km back, 21 days a month. How many km is that a month? Only the number.", "756"),
 
     // No tool needed
     tool("What is the capital of France?", [[]], reply: has(["paris"])),

@@ -21,7 +21,7 @@ public final class Assistant {
         // No "you are an assistant" line: with one, the model answers ordinary questions by introducing itself.
         return """
             Answer the user's questions and chat with them in their language. \
-            Use a tool only to act on this Mac or read its state. \
+            Use a tool only to act on this Mac, read its state or calculate. \
             Report only what the tool returned. Now: \(formatter.string(from: now)).
             """
     }
@@ -58,8 +58,10 @@ public final class Assistant {
 
     private func stream(_ prompt: String, history: [Turn], useTools: Bool = true,
                         waiting: @escaping ToolExecutor.Waiting, into state: TurnState) async throws {
+        // Only a list that the model still sees.
+        let listed = history.flatMap(\.toolRuns).last { $0.files != nil }?.files ?? []
         let executor = ToolExecutor(actions: actions, confirm: confirm, record: { run in await state.add(run) },
-                                    waiting: waiting)
+                                    waiting: waiting, listed: listed)
         let tools = useTools ? executor.tools : []
         let session = LanguageModelSession(
             model: model, tools: tools,

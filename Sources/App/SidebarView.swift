@@ -46,7 +46,7 @@ struct SidebarView: View {
             if let title = conversation.title { Text(verbatim: title).lineLimit(1) } else { Text("New Conversation") }
             Text(conversation.updatedAt, format: ConversationAge(of: conversation.updatedAt, now: .now) <= .yesterday
                  ? .dateTime.hour().minute() : .dateTime.day().month())
-                .font(.caption).foregroundStyle(.secondary)
+                .scaledFont(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
         .help(Text(verbatim: conversation.title ?? ""))

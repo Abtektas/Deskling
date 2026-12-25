@@ -26,7 +26,7 @@ struct BriefView: View {
             ToolbarSpacer(.flexible, placement: .primaryAction)
             if let screen {
                 ToolbarItem(placement: .primaryAction) {
-                    Text("Updated \(screen.date, format: .dateTime.hour().minute())").font(.system(size: 12)).foregroundStyle(Paper.tertiary).padding(.horizontal, 6)
+                    Text("Updated \(screen.date, format: .dateTime.hour().minute())").scaledFont(.system(size: 12)).foregroundStyle(Paper.tertiary).padding(.horizontal, 6)
                 }
                 .sharedBackgroundVisibility(.hidden)
             }

@@ -76,11 +76,12 @@ public actor ToolExecutor {
     private let slowAfter: Duration
     /// The model may run several tools at once.
     private var slowCalls = 0
-    private var lastResults: [FoundFile] = []
+    private var lastResults: [FoundFile]
     private var location: FileLocation { FileLocation(home: actions.home) }
 
     public init(actions: any MacActions, confirm: @escaping Confirm, record: @escaping Record,
-                waiting: @escaping Waiting = { _ in }, slowAfter: Duration = .seconds(2)) {
+                waiting: @escaping Waiting = { _ in }, slowAfter: Duration = .seconds(2), listed: [String] = []) {
+        lastResults = listed.map(FoundFile.init)
         self.waiting = waiting
         self.slowAfter = slowAfter
         self.actions = actions
@@ -123,6 +124,7 @@ public actor ToolExecutor {
     /// Runs one tool. Failures become output, so the model can tell the user what happened.
     private func run(_ tool: String, _ arguments: String, _ body: () async throws -> String) async throws -> String {
         try Task.checkCancellation()
+        let before = lastResults
         let result: (String, ToolRun.Status)
         do {
             result = (try await body(), .succeeded)
@@ -135,7 +137,9 @@ public actor ToolExecutor {
             result = ("Failed. \(reason)", .failed)
         }
         let output = ContextBudget.truncated(result.0)
-        await record(ToolRun(tool: tool, arguments: arguments, output: output, status: result.1))
+        // Kept for later messages, where the model may name one of these files incompletely.
+        let files = tool == "findFiles" || lastResults != before ? lastResults.map(\.path) : nil
+        await record(ToolRun(tool: tool, arguments: arguments, output: output, status: result.1, files: files))
         return output
     }
 
@@ -203,22 +207,26 @@ public actor ToolExecutor {
         }
     }
 
+    func calculate(_ expression: String, arguments: String) async throws -> String {
+        try await run("calculate", arguments) { "\(expression.showingHiddenCharacters) = \(try Calculator.result(of: expression))" }
+    }
+
     /// Accepts a path, a file name from the last search, or a name that matches exactly one file.
+    /// Whatever it finds, the user sees the real path before it opens.
     private func resolve(_ file: String) async throws -> String {
         // The model only sees locations with hidden characters spelled out, so the list keeps the real paths.
-        let listed = lastResults.filter { location.display($0.path) == file }
+        let listed = lastResults.filter { location.display($0.path).caseInsensitiveCompare(file) == .orderedSame }
         if listed.count == 1 { return listed[0].path }
         if let path = location.path(file) {
             if actions.fileExists(path) { return path }
             guard !file.contains("<U+") else {
                 throw MacActionError.notAllowed("the name has hidden characters, so search for the file again first")
             }
-            throw MacActionError.notFound(file)
+            // The model can lose a folder of a long path. The name still tells which file of the list it means.
+            guard let same = listedFile(named: (path as NSString).lastPathComponent) else { throw MacActionError.notFound(file) }
+            return same
         }
-        let known = lastResults.filter {
-            [$0.name, $0.name.showingHiddenCharacters].contains { $0.caseInsensitiveCompare(file) == .orderedSame }
-        }
-        if known.count == 1 { return known[0].path }
+        if let known = listedFile(named: file) { return known }
         guard let query = FileQuery(name: file, kind: nil) else { throw MacActionError.notFound(file) }
         let found = try await onMac { try await $0.findFiles(query, limit: Self.maxFiles) }.files
         let exact = found.filter { $0.name.caseInsensitiveCompare(file) == .orderedSame }
@@ -227,6 +235,14 @@ public actor ToolExecutor {
         guard !found.isEmpty else { throw MacActionError.notFound(file) }
         lastResults = found
         throw MacActionError.notAllowed("several files match, ask the user which one:\n\(list(found))")
+    }
+
+    /// Nil when no file of the last list has this name, or more than one.
+    private func listedFile(named name: String) -> String? {
+        let known = lastResults.filter {
+            [$0.name, $0.name.showingHiddenCharacters].contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+        }
+        return known.count == 1 ? known[0].path : nil
     }
 
     private func list(_ files: [FoundFile]) -> String {

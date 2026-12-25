@@ -18,21 +18,65 @@ public struct TranslatedText: Codable, Sendable, Equatable {
 enum KeptTerm: String, CaseIterable {
     /// The state's fixed electricity price, which became "Norway Prize".
     case norgespris = "Norgespris"
+    /// The fee for the power grid, which became "internet rent".
+    case nettleie = "nettleie"
     /// 23 December, which became "Christmas Eve".
     case lilleJulaften = "lille julaften"
+    /// 26 December, which became "Christmas Eve" too.
+    case andreJuledag = "andre juledag"
+    /// The payment app, which became "Tip" or was lost.
+    case vipps = "Vipps"
+    /// The prime minister, who was lost in "Støres jul".
+    case støre = "Støre"
+    /// The parties, which became "the right", "the left" and "red".
+    case høyre = "Høyre", venstre = "Venstre", rødt = "Rødt"
+    /// Parts of the country, which became "the Inland", "the East Coast", "the West Coast" and "the southern region".
+    case innlandet = "Innlandet", østlandet = "Østlandet", vestlandet = "Vestlandet", sørlandet = "Sørlandet"
+    /// The ships along the coast, which became "the Express Line", and Bergen's light rail, which became a "busway".
+    case hurtigruten = "Hurtigruten", bybanen = "Bybanen"
+    /// The Christmas dish of lamb, which became pork or minced meat.
+    case pinnekjøtt = "pinnekjøtt"
+    /// The boy of the folk tales, who became "The Little Mermaid".
+    case askeladden = "Askeladden"
 
     /// The translation leaves an unknown name alone. Quotation marks and tags did not help.
     private var name: String {
         switch self {
         case .norgespris: "Zorvex"
+        case .nettleie: "Zorvun"
         case .lilleJulaften: "Zorvil"
+        case .andreJuledag: "Zorvan"
+        case .vipps: "Tavrix"
+        case .støre: "Melvox"
+        case .høyre: "Kandrix"
+        case .venstre: "Pelvor"
+        case .rødt: "Dranix"
+        case .innlandet: "Fulvex"
+        case .østlandet: "Norvix"
+        case .vestlandet: "Galvor"
+        case .sørlandet: "Bexlor"
+        case .hurtigruten: "Quendor"
+        case .bybanen: "Rilvex"
+        case .pinnekjøtt: "Sandrox"
+        case .askeladden: "Wexlin"
+        }
+    }
+
+    /// Finds the term with the endings it can have, and keeps an "s" that shows possession.
+    private var pattern: String {
+        switch self {
+        case .norgespris: #"(?i)\bnorgespris(en)?(s?)\b"#
+        case .nettleie: #"(?i)\bnettleie(n)?(s?)\b"#
+        case .pinnekjøtt: #"(?i)\bpinnekjøtt(et)?(s?)\b"#
+        case .lilleJulaften, .andreJuledag: "(?i)\\b\(rawValue)(en)?(s?)\\b"
+        // A capital letter alone does not tell the party from the colour.
+        case .rødt: #"\bRødt()(s?)\b(?! (nivå|lys|kort|kjøtt|farevarsel|kors|flagg)\b)"#
+        default: "\\b\(rawValue)()(s?)\\b"
         }
     }
 
     static func hide(in text: String) -> String {
-        allCases.reduce(text) {
-            $0.replacingOccurrences(of: "\\b\($1.rawValue)(en)?\\b", with: $1.name, options: [.regularExpression, .caseInsensitive])
-        }
+        allCases.reduce(text) { $0.replacingOccurrences(of: $1.pattern, with: "\($1.name)$2", options: .regularExpression) }
     }
 
     /// Nil when the translation lost a term.
@@ -41,7 +85,11 @@ enum KeptTerm: String, CaseIterable {
         var text = translation
         for term in allCases where hidden.contains(term.name) {
             guard text.contains(term.name) else { return nil }
+            let isFirst = text.hasPrefix(term.name)
+            // "Zorvexs's" and "Zorvexs" are both possible for a term with an "s" that shows possession.
+            text = text.replacingOccurrences(of: "\(term.name)(s['’]s|s|['’]s)\\b", with: "\(term.rawValue)'s", options: .regularExpression)
             text.replace(term.name, with: term.rawValue)
+            if isFirst { text = text.prefix(1).uppercased() + text.dropFirst() }
         }
         return text
     }

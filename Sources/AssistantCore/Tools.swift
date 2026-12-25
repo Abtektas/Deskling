@@ -80,9 +80,23 @@ struct CreateReminderTool: Tool {
     }
 }
 
+struct CalculateTool: Tool {
+    let executor: ToolExecutor
+    let name = "calculate"
+    let description = "Get the exact result of any arithmetic, or the minutes between two times."
+
+    @Generable struct Arguments {
+        @Guide(description: "Such as (3 * 12) - 20, 80 - 15%, or 17:10 - 14:35") var expression: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        try await executor.calculate(arguments.expression, arguments: arguments.generatedContent.jsonString)
+    }
+}
+
 extension ToolExecutor {
     public nonisolated var tools: [any Tool] {
         [OpenAppTool(executor: self), FindFilesTool(executor: self), OpenFileTool(executor: self),
-         SystemStatusTool(executor: self), CreateReminderTool(executor: self)]
+         SystemStatusTool(executor: self), CreateReminderTool(executor: self), CalculateTool(executor: self)]
     }
 }

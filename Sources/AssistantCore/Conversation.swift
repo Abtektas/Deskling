@@ -10,12 +10,15 @@ public struct ToolRun: Codable, Identifiable, Sendable, Equatable {
     public var arguments: String
     public var output: String
     public var status: Status
+    /// The real paths of the files it listed, in their order. Nil when it listed none, and in conversations of earlier versions.
+    var files: [String]?
 
-    public init(tool: String, arguments: String, output: String, status: Status) {
+    public init(tool: String, arguments: String, output: String, status: Status, files: [String]? = nil) {
         self.tool = tool
         self.arguments = arguments
         self.output = output
         self.status = status
+        self.files = files
     }
 }
 

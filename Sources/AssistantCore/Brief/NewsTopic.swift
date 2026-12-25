@@ -11,11 +11,11 @@ public enum NewsTopic: String, Codable, Sendable, CaseIterable {
     private static let rules: [(NewsTopic, String)] = [
         (.taxAndBenefits, #"\bskatte(?!jakt)|(økt|høyere|lavere|kutter?|mindre|mer) skatt\b|restskatt|formuesskatt|barnetrygd|barnetillegg|kontantstøtte|dagpenge|foreldrepenge|\btrygd|\bpensjon(?!at|salder)|\bmoms|\bavgiftsøk|\bnav\b"#),
         (.powerAndEnergy, #"strøm(pris|regning|støtte|brudd|vinter|nett|kunde|avtale)|norgespris|nettleie|uten strøm|kraft(pris|ledning|verk\b)|vannkraft|vindkraft"#),
-        (.weatherAndSafety, #"farevars|uværet?\b|ekstremvær|\bstorm(en)?\b|\borkan|\bflom(?! av)|\b(jord|snø|stein|leir|sørpe)?skred(?!der)|\bkuling|(gult|oransje|rødt) nivå|svekket is\b|usikker is\b|svært glatt|\b(jule|påske|helge)været\b|\bvær(varsel|melding)|skogbrann|egenberedskap|røykvarsle"#),
-        (.transport, #"\btog(et|trafikk\w*|reisende\w*|passasjer\w*)?\b|\w+banen (er )?(stengt|åpne\w*)|buss for tog|\bbuss(er|en|ene)?\b|\bbussjåfør|\bferge|\bferje|\bfly(avgang|gning|plass|billett|selskap|trafikk)\w*|\bryanair|\bnorwegian air|\bwiderøe|kolonnekjør|omkjøring|\b[er](v\. ?)?\d{1,3}\b(?=.*(steng|veg|vei|bru|tunnel|velt|åpn|opn|arbeid|trafikk|kjør))|\bbompeng|\bbomsjokk|\bbom(pris|prosjekt)|\bveiarbeid|\bvegarbeid|tunnel\w* (er |blir )?steng|nattestengt"#),
+        (.weatherAndSafety, #"farevars|uværet?\b|ekstremvær|(?<!med )\bstorm(en)?\b|\borkan|\bflom(?! av)|\b(jord|snø|stein|leir|sørpe)?skred(?!der)|\bkuling|(gult|oransje|rødt) nivå|svekket is\b|usikker is\b|svært glatt|\b(jule|påske|helge)været\b|\bvær(varsel|melding)|skogbrann|egenberedskap|røykvarsle"#),
+        (.transport, #"\btog(et|trafikk\w*|reisende\w*|passasjer\w*)?\b|\w+banen (er )?(stengt|åpne\w*)|buss for tog|(?<!under )\bbuss(er|en|ene)?\b|\bbussjåfør|\bferge|\bferje|\bfly(avgang|gning|plass|billett|selskap|trafikk)\w*|\bryanair|\bnorwegian air|\bwiderøe|kolonnekjør|omkjøring|\b[er](v\. ?)?\d{1,3}\b(?=.*(steng|veg|vei|bru|tunnel|velt|åpn|opn|arbeid|trafikk|kjør))|\bbompeng|\bbomsjokk|\bbom(pris|prosjekt)|\bveiarbeid|\bvegarbeid|tunnel\w* (er |blir )?steng|nattestengt"#),
         (.pricesAndInterest, #"styringsrent|boliglån|\brente(n|r|ne|heving|kutt|møte)?\b|prisvekst|prisøk|prisauke|\bmatpris|boligpris|\binflasjon|dyrtid|forbrukerråd|\bdyrere\b"#),
-        (.health, #"(?<!på |til )\bs(y|ju)kehus|\bsmitt|\bvaksin|\binfluensa|\bresisten|antibiotika|\bfastlege|\blegevakt|\blegemid|\bhelsedirektorat|\bfolkehelse|\bkreft|\bepidemi|\bebola|\bmattilsyn"#),
-        (.workAndSchool, #"\bstreik|\bbarnehage|\bskole(n|r|ne|elev\w*)?\b|\bskule|\blærer(e|ne)?\b|videregående|\barbeidsledig|\bpermitter|\barbeidstilsyn|\boverenskomst|\blønnsoppgjør|\bfagforbund"#),
+        (.health, #"(?<!på |til )\bs(y|ju)kehus|\bsmitt|\bvaksin|\binfluensa|\bresisten|antibiotika|\bfastlege|\blegevakt|\blegemid|\bhelsedirektorat|\bfolkehelse|\bkreft(?!(er|ene)\b)|\bepidemi|\bebola|\bmattilsyn"#),
+        (.workAndSchool, #"\bstreik|\bbarnehage|\bskole(n|r|ne|elev\w*)?\b|\bskule|\blærer(e|ne)?\b(?! (opp|av|seg|deg|oss|å)\b)|videregående|\barbeidsledig|\bpermitter|\barbeidstilsyn|\boverenskomst|\blønnsoppgjør|\bfagforbund"#),
         (.lawAndServices, #"\bny(e)? (lov|regel|regler|forskrift)|\blovforslag|\blovendring|\bsvind(el|le)|falske meldinger|\bdatainnbrudd|\bdataangrep|\bpersonopplysning|tilbakekall|\bpolitiet advarer|\bnødnett"#),
     ]
 
@@ -28,16 +28,43 @@ public enum NewsTopic: String, Codable, Sendable, CaseIterable {
     /// Nil when no rule fits. The words are Norwegian, so other languages are not grouped. Only the title counts: the text
     /// often mentions a word in passing, and an item under the wrong topic is worse than one without a topic.
     public static func of(title: String) -> NewsTopic? {
-        let title = title.limited(to: maxText).precomposedStringWithCanonicalMapping.lowercased()
+        let original = title.limited(to: maxText).precomposedStringWithCanonicalMapping, title = original.lowercased()
         func has(_ rule: String) -> Bool { title.range(of: rule, options: .regularExpression) != nil }
-        return has(abroad) ? nil : rules.first { has($0.1) }?.0
+        return has(abroad) || PlaceNames.abroad.isIn(original) ? nil : rules.first { has($0.1) }?.0
     }
 }
 
 /// Finds the same story from two publishers.
 enum SameStory {
-    /// Only the same title counts as the same story: one small word or number can turn it around. Quotation marks,
-    /// kinds of dashes, spaces and a full stop at the end make no difference.
+    /// What two items have in common, to tell whether they are one story.
+    struct Report {
+        fileprivate let title: Set<String>, all: Set<String>, numbers: Set<String>, isNegative: Bool
+
+        init(title: String, text: String) {
+            self.title = words(title)
+            all = self.title.union(words(text.limited(to: maxText)))
+            numbers = Set(title.limited(to: maxText).split { !$0.isNumber }.map(String.init))
+            isNegative = title.limited(to: maxText).contains(#/(?i)\b(ikke|ikkje|ingen|aldri|not|no|never)\b/#)
+        }
+
+        /// Most words of the shorter title and of the shorter item are in the other one too. One small word or number can turn
+        /// a title around, so these must not differ. Strict on purpose: a story shown twice is better than one under a wrong title.
+        func isSame(as other: Report) -> Bool {
+            guard isNegative == other.isNegative, numbers.isEmpty || other.numbers.isEmpty || numbers == other.numbers else { return false }
+            let inTitle = title.intersection(other.title).count
+            guard inTitle >= 2, 4 * inTitle >= 3 * min(title.count, other.title.count) else { return false }
+            // Titles alone are not enough, so three more shared words have to come from the texts.
+            let inAll = all.intersection(other.all).count
+            return inAll >= max(6, inTitle + 3) && 10 * inAll >= 7 * min(all.count, other.all.count)
+        }
+
+        /// The words that lead to possible matches.
+        var keys: Set<String> { title }
+    }
+
+    private static let maxText = 600
+
+    /// The same title. Quotation marks, kinds of dashes, spaces and a full stop at the end make no difference.
     static func comparable(_ title: String) -> String {
         title.precomposedStringWithCompatibilityMapping.lowercased()
             .replacing(#/["'«»“”„‘’]/#, with: "").replacing(#/[‐‑‒–—−]/#, with: "-")

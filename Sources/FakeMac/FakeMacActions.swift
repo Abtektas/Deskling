@@ -16,7 +16,12 @@ public actor FakeMacActions: MacActions {
         "/Users/test/Library/Mobile Documents/com~apple~CloudDocs/Recipes/pancakes.md",
         "/Users/test/Documents/pdf-export-notes.txt",
         "/Users/test/Documents/photo-editing-tips.txt",
-    ]
+    ] + longPaths
+
+    /// Long enough that a model tends to copy them with a part missing.
+    public static let longPaths = ["draft", "final"].map {
+        "/Users/test/Documents/Projects/2026/Coastal infrastructure and ports/Phase 3 - environmental review/Deliverables for the municipality/Harbour report 2026-11-17 v4 (\($0), with comments from the steering group).pdf"
+    }
 
     public init() {}
 

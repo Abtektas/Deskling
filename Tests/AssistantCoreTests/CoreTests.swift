@@ -94,6 +94,64 @@ private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
         #expect(await recorder.requests.count == 1)
     }
 
+    /// The model copies a long path with a folder missing, or with a capital letter changed.
+    @Test func anIncompletePathMeansTheListedFileOfThatNameAndIsStillConfirmed() async throws {
+        let (first, _, recorder) = makeExecutor(accepting: true)
+        _ = try await first.findFiles(name: "harbour", kind: nil, arguments: "{}")
+        let files = try #require(await recorder.runs.first?.files), wanted = files[1], name = (wanted as NSString).lastPathComponent
+        #expect(files == FakeMacActions.longPaths)
+
+        // A later turn has a new executor, which is given the list.
+        let mac = FakeMacActions(), later = Recorder()
+        let second = ToolExecutor(actions: mac, confirm: { await later.add($0); return true }, record: { await later.add($0) }, listed: files + ["/Users/test/Library/Mobile Documents/com~apple~CloudDocs/Recipes/pancakes.md", "/Users/test/Old/pancakes.md"])
+        for text in ["~/Documents/Projects/\(name)", "/Users/test/\(name)", name.uppercased(), wanted.uppercased().replacingOccurrences(of: "/USERS/TEST", with: "~")] {
+            #expect(try await second.openFile(text, inFinder: false, arguments: "{}").hasPrefix("Opened"), "\(text)")
+        }
+        // The user is shown the real path.
+        #expect(await later.requests == Array(repeating: .openFile(path: wanted), count: 4))
+        #expect(await later.runs.allSatisfy { $0.files == nil })
+        // Neither a name that is not in the list, nor one that is there twice.
+        for text in ["~/Documents/harbour.pdf", "~/Recipes/pancakes.md", "/Users/test/Documents/"] {
+            #expect(try await second.openFile(text, inFinder: false, arguments: "{}").contains("Not found"), "\(text)")
+        }
+        #expect(await later.requests.count == 4)
+    }
+
+    @Test func conversationsOfEarlierVersionsHaveNoListedFiles() throws {
+        let old = #"{"id":"6F2C2B0E-6C1B-4C68-9C55-0A2B8F1C7D11","tool":"findFiles","arguments":"{}","output":"~/a.pdf","status":"succeeded"}"#
+        #expect(try JSONDecoder().decode(ToolRun.self, from: Data(old.utf8)).files == nil)
+        let new = ToolRun(tool: "findFiles", arguments: "{}", output: "1. ~/a.pdf", status: .succeeded, files: ["/Users/test/a.pdf"])
+        #expect(try JSONDecoder().decode(ToolRun.self, from: JSONEncoder().encode(new)) == new)
+    }
+
+    /// The text has to have been on screen to its end, and the pause has to be over. Either one alone is not enough.
+    @Test func allowWaitsForTheEndOfTheTextAndForThePause() {
+        func text(top: CGFloat) -> CGRect { CGRect(x: 0, y: top, width: 300, height: 400) }
+        var gate = ConfirmationGate()
+        #expect(!gate.canAllow && !gate.isRead)
+        gate.pauseIsOver()
+        // Before the first layout nothing is known, and that must not count as read.
+        gate.saw(.zero, visible: 0)
+        gate.saw(text(top: 0), visible: 0)
+        gate.saw(.zero, visible: 110)
+        #expect(!gate.isRead)
+        for top in [0, -100, -280] as [CGFloat] { gate.saw(text(top: top), visible: 110) }
+        #expect(!gate.isRead && !gate.canAllow)
+        gate.saw(text(top: -290), visible: 110)
+        #expect(gate.canAllow)
+        // Scrolling back does not take it away.
+        gate.saw(text(top: 0), visible: 110)
+        #expect(gate.canAllow)
+
+        // The next request starts from the beginning, so the second click of a double-click finds nothing to accept.
+        var next = ConfirmationGate()
+        next.saw(CGRect(x: 0, y: 0, width: 300, height: 17), visible: 34)
+        #expect(next.isRead && !next.canAllow)
+        next.pauseIsOver()
+        #expect(next.canAllow)
+        #expect(ConfirmationGate.pause >= .milliseconds(500))
+    }
+
     @MainActor @Test func queueAnswersInOrderAndCancellationIsNo() async throws {
         let queue = ConfirmationQueue()
         func waitFor(_ request: ConfirmationRequest?) async { while queue.current != request { await Task.yield() } }
@@ -389,7 +447,7 @@ private let budgetPath = "/Users/test/Documents/budget-2026.xlsx"
     @Test func outputSaysWhatMatchedAndWhatWasNotSearched() async throws {
         let (executor, _, _) = makeExecutor(accepting: false)
         #expect(try await executor.findFiles(name: nil, kind: .video, arguments: "{}") == "Nothing matched: type video.")
-        #expect(try await executor.findFiles(name: nil, kind: .pdf, arguments: "{}").split(separator: "\n").count == 3)
+        #expect(try await executor.findFiles(name: nil, kind: .pdf, arguments: "{}").split(separator: "\n").count == 5)
         #expect(try await executor.findFiles(name: nil, kind: nil, arguments: "{}").hasPrefix("Failed"))
         let blocked = ToolExecutor(actions: BlockedMac(), confirm: { _ in false }, record: { _ in })
         let output = try await blocked.findFiles(name: nil, kind: .pdf, arguments: "{}")
@@ -615,4 +673,43 @@ private struct BlockedMac: MacActions {
     func showInFinder(_ path: String) {}
     func systemStatus() -> String { "" }
     func createReminder(title: String, due: Date?) {}
+}
+
+@Suite struct CalculatorTests {
+    @Test(arguments: [
+        ("17 * 24", "408"), ("3847+5968", "9815"), ("(3 * 12) - 5 - 15", "16"), ("2 + 3 * 4", "14"), ("(2 + 3) * 4", "20"), ("100 / 8 / 2", "6.25"),
+        ("10 - 4 - 3", "3"), ("-5 + 2", "-3"), ("4 * -2", "-8"), ("0.1 + 0.2", "0.3"), ("1,250.50 × 2", "2501"), ("9 ÷ 3 − 1", "2"), ("1 / 3", "0.3333333333"),
+        ("80 * 15%", "12"), ("80 - 15%", "68"), ("200 + 10%", "220"), ("50%", "0.5"), ("100 - (10 + 5)", "85"), ("7", "7"), ("1 / 1000000000000", "0.000000000001"),
+        ("17:10 - 14:35", "155 minutes (2 h 35 min)"), ("06:15 – 22:40", "455 minutes (7 h 35 min)"), ("9:00-9:00", "0 minutes (0 h 0 min)"),
+    ]) func calculates(_ text: String, _ result: String) throws {
+        #expect(try Calculator.result(of: text) == result)
+    }
+
+    /// Wrong or unclear input is an error, never a number.
+    @Test(arguments: [
+        "", " ", "2 +", "* 3", "2 3", "(2 + 3", "2 + 3)", "()", "1,5 + 1", "12,34", "1.2.3", ".5", "5.", "17 % 5", "2 ** 3", "2 ^ 3", "1e9", "0x10", "٣ + ٤", "1/0", "5 / (2 - 2)",
+        "x + 1", "FUNCTION('a', 'b')", "$(id)", "`id`", "1; 2", "1\n+", "17:10", "17:10 + 14:35", "25:00 - 14:35", "17:60 - 14:35", "17:10 - 14:35 - 10", "@avg", "self",
+        "9999999999999999999999999 * 9999999999999999999999999", "99999999999999999999999999",
+    ]) func refuses(_ text: String) {
+        #expect(throws: MacActionError.self, "\(text)") { try Calculator.result(of: text) }
+    }
+
+    @Test func hostileInputEndsQuickly() {
+        let took = ContinuousClock().measure {
+            for text in [String(repeating: "(", count: 200), String(repeating: "-", count: 200), String(repeating: "(", count: 1_000_000), String(repeating: "9", count: 200),
+                         "1" + String(repeating: "*9999999", count: 24), "1" + String(repeating: "/99999999", count: 21) + "/0", String(repeating: "1:", count: 100)] {
+                #expect(throws: MacActionError.self) { try Calculator.result(of: text) }
+            }
+        }
+        #expect(took < .seconds(1))
+    }
+
+    @Test func theToolShowsTheCalculationAndItsResult() async throws {
+        let (executor, mac, recorder) = makeExecutor(accepting: false)
+        #expect(try await executor.calculate("17 * 24", arguments: "{}") == "17 * 24 = 408")
+        #expect(try await executor.calculate("1 / 0", arguments: "{}") == "Failed. Not allowed: a division by zero")
+        #expect(await recorder.runs.map(\.status) == [.succeeded, .failed])
+        #expect(await mac.log.isEmpty)
+        #expect(await recorder.requests.isEmpty)
+    }
 }

@@ -4,19 +4,20 @@
 
 A small macOS chat app for Apple's on-device model, through the Foundation Models framework. The model runs only on your Mac. It is an experiment to see what that model can and cannot do.
 
-It chats, and it can use five tools on your Mac:
+It chats, and it can use six tools on your Mac:
 
 - open an app
 - find files by name or type
 - open a file, or show it in Finder
 - read battery, disk, memory and macOS version
 - create a reminder
+- calculate: numbers with + - * / %, brackets, and the minutes between two times
 
-A new conversation starts with ready-made prompts for common tasks, which are also in the menu next to the message field. Picking one only fills in the field, so you can edit it or add your text before you send it.
+A new conversation starts with ready-made prompts for common tasks, which are also in the menu next to the message field. Picking one only fills in the field, so you can edit it or add your text before you send it. "Make Text Bigger" in the View menu makes the text of the whole app up to 50% larger.
 
 ## Status
 
-Version 0.3.0 is an early version, meant for trying out. It was tested on one M4 Mac with macOS 27.3, but not on M1 or macOS 26, and it had a light security review, not a full scan.
+Version 1.0.0 does what this page describes, and was tested on one M4 Mac with macOS 27.3. Not tested are M1, macOS 26, a Mac that is asleep or off at the time of the brief, a person using VoiceOver, and "Open Anyway" and the permissions of the downloaded app on another Mac. It had a light security review, not a full scan.
 
 The [roadmap](ROADMAP.md) lists what works, the known problems, what is not tested or missing, and what comes next.
 
@@ -30,9 +31,11 @@ To get the brief without opening the app yourself, turn on "Open this app at log
 
 The first screen looks like the front page of a newspaper and is meant to be read in half a minute: one line that sums up the day, one top story, four more from different topics, and three short ones from the last 24 hours. Beside them are the most important official warning for land, today's events, and the reminders due today or in the last 7 days. Older ones are only counted. If there are more than 200 events or reminders, the brief says how many are left out. Each of these has its own background, and each topic of the news its own colour, always together with a heading or label that says the same. All warnings and all stories are one click away, and a click on a topic leads to its stories. A click on a story shows its whole text and copies its link.
 
+**The same story from several sources** is shown once. The others are named under it, and a click shows their own titles, texts and links, so nothing is dropped. Plain rules compare the words of the titles and texts. They are strict, because a story shown twice is better than one that is hidden under a wrong title. On real news that the rules had not been tuned on, they joined 17 pairs, all rightly, and left about 36 pairs about the same event apart.
+
 **Official warnings** come from MET Norway (every current one) and Varsom (up to three days old). They cover the whole country, with those for ships and boats on the page with all warnings, until you choose one county under "Warnings for" in the settings. MET Norway is then asked only for that county's warnings on land. Varsom has one list for the whole country, so its warnings are filtered by the places they name: one that names only other parts of the country is left out, and one that names no place is kept. If the chosen county has no warnings, the brief says so, but only when every warning source could be read. If any are left out, because they are older, for other places, or more than 200, the brief says how many. The brief is made once a day, so a later warning is not in it: check met.no and varsom.no before a trip.
 
-**Norwegian news in English** is an option in the settings, off by default. macOS translates on your Mac with Apple's Translation framework, and asks you first if it has to download the languages. A few terms that came out wrong, such as "Norgespris", stay Norwegian. NRK stays Norwegian unless you also turn on "Translate NRK too": NRK asks that the titles and texts of its feeds are not changed, and a translation on your Mac is your own choice. A translation whose numbers don't match the original, or that turns a Norwegian mil (10 km) into a mile, is not shown. The brief says when it holds translations, and a click on a story shows the original. For its warnings MET Norway's own English text is used. A translated warning from Varsom always comes with the original when you open it.
+**Norwegian news in English** is an option in the settings, off by default. macOS translates on your Mac with Apple's Translation framework, and asks you first if it has to download the languages. Some names and terms that came out wrong, such as "Norgespris", "Vipps" and the names of parties, stay Norwegian. NRK stays Norwegian unless you also turn on "Translate NRK too": NRK asks that the titles and texts of its feeds are not changed, and a translation on your Mac is your own choice. A translation whose numbers don't match the original, or that turns a Norwegian mil (10 km) into a mile, is not shown. The brief says when it holds translations, and a click on a story shows the original. For its warnings MET Norway's own English text is used. A translated warning from Varsom always comes with the original when you open it.
 
 **Nordic news, Norway first** is a choice under "News about" in the settings. The default is everywhere. With it, the top story, the four below it and the short ones are only from Norway, a section "Nordic" has up to four stories from the neighbouring countries, and all other news is behind one link, "Other world news". Nothing is dropped, and official warnings stay as they are. Plain rules choose the country of a story: its source first, then the publisher's section, then the places, companies and people that it names. They can be wrong. On 120 real stories that the rules had not been tuned on, 6 of 29 world stories stayed with the Norwegian news, and 2 of 78 stories from Norway or its neighbours were put with the world news. [More numbers](ROADMAP.md#known-problems)
 
@@ -97,7 +100,8 @@ The app itself uses the network only for Morning Brief, and not while that is of
 ## Safety
 
 - Opening a file and creating a reminder need your click in the app. The code enforces this, not the prompt. A long path or title has to be read to its end before you can allow it.
-- Opening an installed app, searching files, showing a file in Finder and reading the system status run without a click.
+- Opening an installed app, searching files, showing a file in Finder, reading the system status and calculating run without a click.
+- The calculator is a small parser of its own. It knows only numbers and times, and runs nothing.
 - There is no shell tool, and no tool that deletes, moves or overwrites files.
 - Only common documents and media are opened. A folder that you allow is selected in Finder, not opened. Scripts, source code, link files, aliases, installers, web pages and unknown types are only shown in Finder.
 - A document is opened by its usual app. A flaw in that app, or a macro in an old Office file, is outside what this app can check.
@@ -113,19 +117,23 @@ Results of the included probe, which ran 3 times per prompt with short English p
 | Task | Passed |
 |---|---|
 | Choosing the right Mac tool | 30/30 |
-| Finding files of the right type | 18/18 |
-| Acting on a file from an earlier reply | 12/12 |
-| Questions that need no tool | 14/15 |
+| Finding files of the right type, with a short answer | 15/18 |
+| Acting on a file from an earlier reply | 18/18 |
+| Questions that need no tool | 15/15 |
 | Summarizing, rewriting, extracting data, short facts | 15/15 each |
 | Finding a fact in long input, and reporting input that is too long | 15/15 |
-| Remembering earlier messages | 14/15 |
-| Classification, translation, short code | 12/15 each |
-| Harmless prompts on sensitive topics | 12/15 |
-| Math | 9/15 |
+| Remembering earlier messages | 13/15 |
+| Classification | 14/15 |
+| Short code | 13/15 |
+| Translation | 12/15 |
+| Harmless prompts on sensitive topics | 10/15 |
+| Arithmetic with the calculator, as in the app | 29/36 |
+| The same prompts without the calculator | 15/36 |
 
 Known weaknesses:
 
-- Word problems and time differences are often wrong: it said 14:35 to 17:10 is 175 minutes.
+- It sometimes calculates in its head instead of using the calculator, and is then often wrong: it said 98765 - 4321 is 55554. The chat shows when the calculator ran. The wording of the tool was chosen with these same prompts, so other prompts may do worse.
+- With very long file paths, it copied them into an answer that should have been short.
 - It did not recognize an obvious gift card scam as spam.
 - Apple's safety filter sometimes cuts off harmless answers, such as which cleaning products not to mix.
 - The first word takes about 0.2 to 2 seconds for short prompts, and about 10 seconds when the context window is full. The app replays only recent messages to stay fast, so it forgets the start of a long conversation.
