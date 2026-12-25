@@ -9,6 +9,7 @@ Tested on one M4 Mac with macOS 27.3, by hand and with 125 unit tests:
 - Chat with Apple's on-device model, with saved conversations and 12 ready-made prompts
 - Five tools on the Mac: open an app, find files, open or show a file, read the system status, create a reminder. Opening a file and creating a reminder wait for your click.
 - Morning Brief: a daily front page with events, reminders, official warnings and news from the sources you choose. It is made at its set time, or later the same day when the app was closed at that time.
+- Opening at login: after a real restart the app opened by itself, and the brief it had missed was ready 12 seconds later.
 - Norwegian news translated to English on the Mac
 - An app icon
 
@@ -18,7 +19,7 @@ In this order. No step has been started.
 
 | # | Step | Why |
 |---|---|---|
-| 1 | Test a real restart, sleep, and a Mac that was off at the set time | The brief is meant to be ready without opening the app |
+| 1 | Test a Mac that is asleep, or off, at the set time | The brief is meant to be ready without opening the app. In the restart test the Mac was on at the set time, and only the app was closed. |
 | 2 | Test on macOS 26 and on M1 | Both should work, but the model's context window is only half as large on macOS 26 |
 | 3 | Find out why the window can open smaller | A small but visible fault |
 | 4 | Check VoiceOver, keyboard use and larger text | Nobody has tried the app with them |
