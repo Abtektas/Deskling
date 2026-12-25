@@ -4,7 +4,7 @@ What Deskling can do, what is wrong or missing, and what comes next. This page d
 
 ## What is there
 
-Tested on one M4 Mac with macOS 27.3, by hand and with 132 unit tests:
+Tested on one M4 Mac with macOS 27.3, by hand and with 134 unit tests:
 
 - Chat with Apple's on-device model, with saved conversations and 12 ready-made prompts
 - Five tools on the Mac: open an app, find files, open or show a file, read the system status, create a reminder. Opening a file and creating a reminder wait for your click.
@@ -13,7 +13,7 @@ Tested on one M4 Mac with macOS 27.3, by hand and with 132 unit tests:
 - Norwegian news translated to English on the Mac
 - An app icon
 
-After 0.1.1, not in a release yet: official warnings for one county instead of the whole country, colours and clearer sections in the brief, and reminders only from today and the last 7 days instead of every one that was never done.
+After 0.1.1, not in a release yet: official warnings for one county instead of the whole country, colours and clearer sections in the brief, a way to jump to a topic, and reminders only from today and the last 7 days instead of every one that was never done.
 
 ## What comes next
 

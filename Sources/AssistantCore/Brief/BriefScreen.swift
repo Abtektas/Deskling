@@ -127,6 +127,18 @@ public struct BriefScreen: Sendable, Equatable {
         }
     }
 
+    /// What the page holds, in one line. Parts without anything are left out.
+    public var glance: String {
+        let todo = (reminders + overdue).reduce(0) { $0 + $1.count }
+        let warnings = alerts.filter { $0.id != .cancelled }.reduce(0) { $0 + $1.stories.count }
+        return [
+            (events.count, String(localized: "1 event"), String(localized: "\(events.count) events")),
+            (todo, String(localized: "1 reminder"), String(localized: "\(todo) reminders")),
+            (warnings, String(localized: "1 warning"), String(localized: "\(warnings) warnings")),
+            (storyCount, String(localized: "1 story"), String(localized: "\(storyCount) stories")),
+        ].filter { $0.0 > 0 }.map { $0.0 == 1 ? $0.1 : $0.2 }.joined(separator: " · ")
+    }
+
     /// Equal reminders once, with their number.
     private static func merged(_ reminders: [Brief.Reminder], _ kind: (Brief.Reminder) -> Entry.Kind) -> [Entry] {
         var entries: [Entry] = [], places: [[AnyHashable]: Int] = [:]

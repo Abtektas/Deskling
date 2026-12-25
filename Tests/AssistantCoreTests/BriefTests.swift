@@ -837,6 +837,28 @@ private final class FakeWeb: URLProtocol {
         #expect(sorted([at(10, 19), at(10, 18)], at: at(10, 26, 0, 10)) == ([], [at(10, 19)], 1))
     }
 
+    @Test func theGlanceLineLeavesOutWhatIsEmpty() async {
+        var one = brief([line("Plain", "A"), line("Ice, yellow level, East", "MET", .officialWarnings), line("Cancelled: Gale, yellow level, North", "MET", .officialWarnings)])
+        #expect(BriefScreen(one, language: .original).glance == "1 warning · 1 story")
+        let note = Brief.Reminder(title: "Note", due: one.date, hasTime: false)
+        await one.readDay(from: Day(events: [.init(title: "Visit", start: one.date, isAllDay: false)], reminders: [note]))
+        #expect(BriefScreen(one, language: .original).glance == "1 event · 1 reminder · 1 warning · 1 story")
+
+        var many = brief([line("Plain", "A"), line("Other", "B")])
+        let late = Brief.Reminder(title: "Late", due: many.date - 86400, hasTime: false), old = Brief.Reminder(title: "Old", due: many.date - 40 * 86400, hasTime: false)
+        await many.readDay(from: Day(events: (0...1).map { .init(title: "Visit \($0)", start: many.date, isAllDay: false) }, reminders: [note, note, late, old]))
+        // Equal ones share a line on the page but are still two. Old ones are not on the page.
+        #expect(BriefScreen(many, language: .original).glance == "2 events · 3 reminders · 2 stories")
+        #expect(BriefScreen(brief([]), language: .original).glance.isEmpty)
+    }
+
+    @Test func onlyOldRemindersAreNothingToShow() async {
+        var all = brief([])
+        await all.readDay(from: Day(reminders: [.init(title: "Old", due: all.date - 40 * 86400, hasTime: false)]))
+        let screen = BriefScreen(all, language: .original)
+        #expect(screen.reminders.isEmpty && screen.overdue.isEmpty && screen.olderReminders == 1 && screen.glance.isEmpty)
+    }
+
     @Test func manyRemindersAreCutOffAndTheUserIsTold() async {
         var all = brief([])
         let many = (1...5_000).map { Brief.Reminder(title: "Note \($0)", due: all.date, hasTime: false) }
