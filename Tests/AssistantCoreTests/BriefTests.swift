@@ -300,7 +300,7 @@ private final class FakeWeb: URLProtocol {
             isAllowed ? (isEmpty ? [] : [.init(title: "Fake event", start: day, isAllDay: false)]) : nil
         }
         func reminders(on day: Date) -> [Brief.Reminder]? {
-            isAllowed ? (isEmpty ? [] : [.init(title: "Fake reminder", due: day, isOverdue: true)]) : nil
+            isAllowed ? (isEmpty ? [] : [.init(title: "Fake reminder", due: day, hasTime: true)]) : nil
         }
     }
 
@@ -791,7 +791,7 @@ private final class FakeWeb: URLProtocol {
     @Test func theDayIsNeverSavedAndAnOldCopyIsRemoved() async throws {
         let store = BriefStore(directory: .temporaryDirectory.appending(path: UUID().uuidString)), file = store.directory.appending(path: "brief.json")
         defer { try? FileManager.default.removeItem(at: store.directory) }
-        let day = Day(events: [.init(title: "Private visit", start: .now, isAllDay: false)], reminders: [.init(title: "Private note", due: .now, isOverdue: false)])
+        let day = Day(events: [.init(title: "Private visit", start: .now, isAllDay: false)], reminders: [.init(title: "Private note", due: .now, hasTime: true)])
         var contents = BriefStore.Contents()
         contents.schedule.set(isOn: true, hour: 0, minute: 0, at: .now - 2 * 86400)
         contents.schedule.markHandled(at: .now)
@@ -814,16 +814,37 @@ private final class FakeWeb: URLProtocol {
         #expect(try !String(contentsOf: file, encoding: .utf8).contains("Private"))
         await loaded.latest?.readDay(from: day)
         let screen = BriefScreen(try #require(loaded.latest), language: .original)
-        #expect(screen.entries.map(\.title) == ["Private visit", "Private note"])
+        #expect(screen.events.map(\.title) == ["Private visit"] && screen.reminders.map(\.title) == ["Private note"])
+    }
+
+    @Test func remindersAreSplitByTheDayTheyWereDue() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Oslo"))
+        func at(_ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0, year: Int = 2026) -> Date {
+            calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
+        }
+        func sorted(_ due: [Date], at now: Date = at(12, 25, 7, 30)) -> (today: [Date], overdue: [Date], older: Int) {
+            // A repeating one comes as its next time that is not done, so a yearly one can be as old as any other.
+            let found = Brief.Reminder.sorted(due.map { .init(title: "R", due: $0, hasTime: true) }, on: now, calendar: calendar)
+            return (found.today.map(\.due), found.overdue.map(\.due), found.older)
+        }
+        // The whole day, a time that has passed, and one still to come: all of them are for today.
+        #expect(sorted([at(12, 25, 23, 59), at(12, 25, 6), at(12, 25)]) == ([at(12, 25), at(12, 25, 6), at(12, 25, 23, 59)], [], 0))
+        // The hour makes no difference, so exactly 7 days ago is listed from its first minute and 8 days ago is not.
+        #expect(sorted([at(12, 18), at(12, 24, 23, 59), at(12, 17, 23, 59), at(12, 25, year: 2025), at(12, 26)]) == ([], [at(12, 24, 23, 59), at(12, 18)], 2))
+        #expect(sorted([at(12, 18)], at: at(12, 25, 23, 59)).overdue.count == 1)
+        // Clocks change on 25 October, so these 7 days have an hour more.
+        #expect(sorted([at(10, 19), at(10, 18)], at: at(10, 26, 0, 10)) == ([], [at(10, 19)], 1))
     }
 
     @Test func manyRemindersAreCutOffAndTheUserIsTold() async {
         var all = brief([])
-        let many = (1...5_000).map { Brief.Reminder(title: "Note \($0)", due: all.date, isOverdue: false) }
+        let many = (1...5_000).map { Brief.Reminder(title: "Note \($0)", due: all.date, hasTime: false) }
+            + [Brief.Reminder(title: "Late", due: all.date - 86400, hasTime: false)]
         await all.readDay(from: Day(reminders: many))
         let screen = BriefScreen(all, language: .original)
-        #expect(screen.entries.count == Brief.maxReminders && screen.entries.last?.title == "Note 5000")
-        #expect(screen.problems.map { $0.filter(\.isNumber) } == ["4800"])
+        #expect(screen.reminders.count == Brief.maxReminders && screen.reminders.first?.title == "Note 1" && screen.overdue.isEmpty)
+        #expect(screen.problems.map { $0.filter(\.isNumber) } == ["4801"])
     }
 
     @Test func manyEventsAndLongTitlesAreCutOff() async {
@@ -831,7 +852,7 @@ private final class FakeWeb: URLProtocol {
         let long = String(repeating: "x", count: 5_000), exact = String(repeating: "y", count: Brief.maxTitle)
         let events = [long, exact].map { Brief.Event(title: $0, start: all.date, isAllDay: true) }
             + (1...300).map { Brief.Event(title: "Visit \($0)", start: all.date + Double($0), isAllDay: false) }
-        await all.readDay(from: Day(events: events, reminders: [Brief.Reminder(title: long, due: all.date, isOverdue: false)]))
+        await all.readDay(from: Day(events: events, reminders: [Brief.Reminder(title: long, due: all.date, hasTime: false)]))
         let cut = String(repeating: "x", count: Brief.maxTitle - 1) + "…"
         #expect(all.events.count == Brief.maxEvents && all.events.last?.title == "Visit 198")
         #expect(all.events.prefix(2).map(\.title) == [cut, exact] && all.reminders.map(\.title) == [cut])
@@ -844,15 +865,16 @@ private final class FakeWeb: URLProtocol {
         for index in 0...1 { all.news[index].isNorwegian = true }
         all.news[0].english = TranslatedText(title: "The bridge is closed", text: nil)
         all.news[1].english = TranslatedText(title: nil, text: nil)
-        let due = Brief.Reminder(title: "Water", due: all.date, isOverdue: false), late = Brief.Reminder(title: "Water", due: all.date, isOverdue: true)
-        let day = Day(events: [Brief.Event(title: "Visit", start: all.date, isAllDay: false), Brief.Event(title: "Day", start: all.date, isAllDay: true)], reminders: [due, late, due])
+        let due = Brief.Reminder(title: "Water", due: all.date, hasTime: false), late = Brief.Reminder(title: "Water", due: all.date - 86400, hasTime: true)
+        let timed = Brief.Reminder(title: "Water", due: all.date, hasTime: true), old = Brief.Reminder(title: "Water", due: all.date - 40 * 86400, hasTime: false)
+        let day = Day(events: [Brief.Event(title: "Visit", start: all.date, isAllDay: false), Brief.Event(title: "Day", start: all.date, isAllDay: true)], reminders: [due, late, due, old, timed])
         await all.readDay(from: day)
         all.problems = ["A could not be read."]
         all.warningsLeftOut = 4
         let screen = BriefScreen(all, language: .english)
-        let entries: [BriefScreen.Entry] = [.init(kind: .at(all.date), title: "Visit"), .init(kind: .allDay, title: "Day"),
-                                   .init(kind: .reminder(isOverdue: false), title: "Water", count: 2), .init(kind: .reminder(isOverdue: true), title: "Water")]
-        #expect(screen.entries == entries)
+        #expect(screen.events == [.init(kind: .at(all.date), title: "Visit"), .init(kind: .allDay, title: "Day")])
+        #expect(screen.reminders == [.init(kind: .today(nil), title: "Water", count: 2), .init(kind: .today(all.date), title: "Water")])
+        #expect(screen.overdue == [.init(kind: .overdue(Calendar.current.startOfDay(for: late.due)), title: "Water")] && screen.olderReminders == 1)
         #expect(screen.storyCount == 3 && screen.hasTranslations && screen.alert?.id == 2)
         #expect(screen.alerts.map(\.id) == [.onLand, .atSea] && screen.stories.map(\.id) == [.topic(.transport), .source("B", address: nil), .source("C", address: nil)])
         #expect(screen.nextEvent(after: all.date - 60)?.title == "Visit" && screen.nextEvent(after: all.date) == nil)

@@ -81,7 +81,6 @@
 "Nothing happens until you choose." = "Nothing happens until you choose.";
 "Notifications are off for this app. You can allow them in System Settings > Notifications." = "Notifications are off for this app. You can allow them in System Settings > Notifications.";
 "OK" = "OK";
-"Official warning" = "Official warning";
 "Official warnings" = "Official warnings";
 "Later events not shown: %lld. The Calendar app has all of them." = "Later events not shown: %lld. The Calendar app has all of them.";
 "Older reminders not shown: %lld. The Reminders app has all of them." = "Older reminders not shown: %lld. The Reminders app has all of them.";
@@ -94,7 +93,6 @@
 "Open the Calendar app." = "Open the Calendar app.";
 "Open this app at login" = "Open this app at login";
 "Open this file?" = "Open this file?";
-"Overdue reminder" = "Overdue reminder";
 "Paste a message or notes below the instruction." = "Paste a message or notes below the instruction.";
 "Paste or type your text below the instruction, then send." = "Paste or type your text below the instruction, then send.";
 "Paste your text below the instruction." = "Paste your text below the instruction.";
@@ -108,7 +106,6 @@
 "Ready to send, or change the details first." = "Ready to send, or change the details first.";
 "Ready-made prompts" = "Ready-made prompts";
 "Remind me to call the dentist tomorrow at 3 PM." = "Remind me to call the dentist tomorrow at 3 PM.";
-"Reminder" = "Reminder";
 "Remove %@" = "Remove %@";
 "Rename conversation" = "Rename conversation";
 "Rename" = "Rename";
@@ -182,3 +179,7 @@
 "Not shown because they name other places: %lld from Varsom." = "Not shown because they name other places: %lld from Varsom.";
 "No warnings for %@ from %@ when this brief was made." = "No warnings for %@ from %@ when this brief was made.";
 "Used from the next brief on. With a county, MET Norway is asked only for that county's warnings on land, so it learns which county you chose, and Varsom's are filtered on this Mac by the places they name." = "Used from the next brief on. With a county, MET Norway is asked only for that county's warnings on land, so it learns which county you chose, and Varsom's are filtered on this Mac by the places they name.";
+"Reminders" = "Reminders";
+"Overdue" = "Overdue";
+"Nothing due today." = "Nothing due today.";
+"Further reminders not shown: %lld. The Reminders app has all of them." = "Further reminders not shown: %lld. The Reminders app has all of them.";

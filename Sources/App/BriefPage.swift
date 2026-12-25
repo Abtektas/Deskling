@@ -1,25 +1,40 @@
 import AssistantCore
 import SwiftUI
 
-/// The brief looks like the front page of a newspaper: serif headlines on paper. A thick line and a heading start a section,
-/// and thin lines are only inside one.
+/// The brief looks like the front page of a newspaper: serif headlines on paper. A thick line and a heading start a section
+/// of news, and thin lines are only inside one. Everything beside the news is on a tinted panel.
 enum Paper {
     static let background = color(0xFDFCF9, 0x1B1A19)
-    static let text = color(0x1D1D1F, 0xF3F3F5)
-    static let secondary = color(0x55555B, 0xB4B4BA)
-    static let tertiary = color(0x67676E, 0x9A9AA1)
-    static let line = color(0xDCDBD8, 0x3D3C3A)
-    static let panel = color(0xF5F2EA, 0x242220)
-    static let warning = color(0xFDEBD3, 0x3D2C17)
-    static let accent = color(0x0A66D6, 0x5EA8FF)
-    static let orange = color(0xB45309, 0xFFB057)
+    static let text = color(0x1D1D1F, 0xF3F3F5, strong: (0x000000, 0xFFFFFF))
+    static let secondary = color(0x55555B, 0xB4B4BA, strong: (0x2E2E32, 0xE0E0E4))
+    static let tertiary = color(0x62626A, 0xA6A6AD, strong: (0x2E2E32, 0xE0E0E4))
+    static let line = color(0xDCDBD8, 0x3D3C3A, strong: (0x77777A, 0x9A9AA0))
+    static let accent = color(0x0A5CC2, 0x7DB9FF)
 
-    private static func color(_ light: Int, _ dark: Int) -> Color {
+    /// `strong` is for people who turned on Increase Contrast.
+    static func color(_ light: Int, _ dark: Int, alpha: (light: Double, dark: Double) = (1, 1), strong: (light: Int, dark: Int)? = nil) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
-            let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: Double(hex >> 16) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255, alpha: 1)
+            let found = appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
+            let isDark = found == .darkAqua || found == .accessibilityHighContrastDarkAqua
+            var hex = isDark ? dark : light
+            if let strong, found == .accessibilityHighContrastAqua || found == .accessibilityHighContrastDarkAqua { hex = isDark ? strong.dark : strong.light }
+            return NSColor(srgbRed: Double(hex >> 16) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255, alpha: isDark ? alpha.dark : alpha.light)
         })
     }
+}
+
+/// A colour that helps to find a kind of content again. It never stands alone: a heading or a label always says the same.
+private struct Ink {
+    let color: Color
+    /// Behind a label of this colour.
+    let tint: Color
+
+    init(_ light: Int, _ dark: Int) {
+        color = Paper.color(light, dark)
+        tint = Paper.color(light, dark, alpha: (0.12, 0.18))
+    }
+
+    static let warning = Ink(0x8F3F00, 0xFFB057), events = Ink(0x0A4F9E, 0x8CC1FF), reminders = Ink(0x5B3FB0, 0xBBAAFF), plain = Ink(0x55555B, 0xB4B4BA)
 }
 
 private extension View {
@@ -34,28 +49,52 @@ private struct Hairline: View {
     var body: some View { Rectangle().fill(Paper.line).frame(width: isVertical ? 1 : nil, height: isVertical ? nil : 1).accessibilityHidden(true) }
 }
 
+/// Starts a section of news.
 private struct SectionHeading: View {
-    static let space: CGFloat = 32
     let title: Text
     var symbol: String?
     var size: CGFloat = 17
     var count: Int?
-    /// The first section of a column stands right under the line of the page.
-    var isFirst = false
+    var color = Paper.text
+    /// The first section of the page stands right under its thick line.
+    var hasLine = true
+    var space: CGFloat = 32
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !isFirst { Rectangle().fill(Paper.text).frame(height: 2).accessibilityHidden(true).padding(.bottom, 12) }
+            if hasLine { Rectangle().fill(color).frame(height: 2).accessibilityHidden(true).padding(.bottom, 12) }
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 if let symbol { Image(systemName: symbol).font(.system(size: size - 4)).foregroundStyle(Paper.secondary).accessibilityHidden(true) }
-                title.type(size, size + 5, .semibold, .serif).accessibilityAddTraits(.isHeader)
+                title.type(size, size + 5, .semibold, .serif, color).accessibilityAddTraits(.isHeader)
                 if let count {
                     Spacer()
                     Text(count, format: .number).type(13, size + 5, .regular, .default, Paper.secondary).monospacedDigit()
                 }
             }
         }
-        .padding(.top, isFirst ? 0 : Self.space).padding(.bottom, 12)
+        .padding(.top, space).padding(.bottom, 12)
+    }
+}
+
+/// A section beside the news. The shared background shows what belongs together.
+private struct Panel<Content: View>: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    let background: Color
+    var color = Paper.text
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).accessibilityHidden(true)
+                Text(title).type(17, 22, .semibold, .serif, color).accessibilityAddTraits(.isHeader)
+            }
+            .foregroundStyle(color)
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading).padding(16)
+        .background(background, in: .rect(cornerRadius: 10))
     }
 }
 
@@ -79,22 +118,20 @@ struct BriefPage: View {
                 notes
                 if isNarrow {
                     VStack(alignment: .leading, spacing: 0) {
-                        alertsAndDay
+                        VStack(spacing: 16) { alertsAndDay }.padding(.top, 16)
                         main(isNarrow: true)
-                        inShort(screen.inShort.count)
+                        inShort(screen.inShort.count).padding(.top, 32)
                     }
-                    .padding(.top, 16)
                 } else {
                     HStack(alignment: .top, spacing: 0) {
-                        main(isNarrow: false).padding(.top, 16).padding(.trailing, 30).frame(maxWidth: .infinity, alignment: .topLeading)
+                        main(isNarrow: false).padding(.trailing, 28).frame(maxWidth: .infinity, alignment: .topLeading)
                         // As many short headlines as the window has room for, so that the link to all stories is in sight.
                         WithHeight(height: height - Self.aroundColumns) {
                             ViewThatFits(in: .vertical) {
                                 ForEach((1...max(screen.inShort.count, 1)).reversed(), id: \.self) { rail(shortCount: $0) }
                             }
                         }
-                        .frame(width: 268, alignment: .topLeading).frame(maxHeight: .infinity, alignment: .topLeading)
-                        .background(Paper.panel)
+                        .frame(width: 276, alignment: .topLeading)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -112,17 +149,17 @@ struct BriefPage: View {
     }
 
     private func rail(shortCount: Int) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: 16) {
             alertsAndDay
             inShort(shortCount)
         }
-        .padding(.top, 16).padding(.horizontal, 18).padding(.bottom, 20)
+        .padding(.top, 16)
         // Drops a headline instead of cutting lines off.
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var hasDay: Bool { !screen.entries.isEmpty }
-    private var hasAlerts: Bool { screen.alertCount > 0 || screen.noAlerts != nil }
+    private var hasReminders: Bool { !screen.reminders.isEmpty || !screen.overdue.isEmpty || screen.olderReminders > 0 }
+    private var hasPanelsAbove: Bool { screen.alertCount > 0 || screen.noAlerts != nil || !screen.events.isEmpty || hasReminders }
 
     private func header(_ isNarrow: Bool) -> some View {
         let layout = isNarrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 24))
@@ -152,8 +189,13 @@ struct BriefPage: View {
     @ViewBuilder private func main(isNarrow: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let lead = screen.lead {
-                SectionHeading(title: Text("Top story"), symbol: "star", isFirst: !isNarrow || !(hasAlerts || hasDay))
-                StoryButton(story: lead, size: isNarrow ? .leadNarrow : .lead)
+                let isFirst = !isNarrow || !hasPanelsAbove
+                SectionHeading(title: Text("Top story"), symbol: "star", hasLine: !isFirst, space: isFirst ? 16 : 32)
+                HStack(spacing: 16) {
+                    Rectangle().fill(lead.ink.color).frame(width: 4).accessibilityHidden(true)
+                    StoryButton(story: lead, size: isNarrow ? .leadNarrow : .lead)
+                }
+                .fixedSize(horizontal: false, vertical: true)
             } else if screen.storyCount == 0 {
                 Text("No news in this brief.").type(18, 26, .regular, .serif, Paper.secondary)
             }
@@ -182,37 +224,57 @@ struct BriefPage: View {
     }
 
     @ViewBuilder private var alertsAndDay: some View {
-        if hasAlerts {
-            SectionHeading(title: Text("Official warnings"), symbol: "exclamationmark.triangle", isFirst: true)
-            VStack(alignment: .leading, spacing: 10) {
-                if let alert = screen.alert {
-                    StoryButton(story: alert, size: .alert).padding(12).background(Paper.warning, in: .rect(cornerRadius: 8))
-                }
-                if screen.alertCount > 0 {
-                    PageLink(title: screen.alertCount == 1 ? "All alerts" : "All \(screen.alertCount) alerts") { open(.alerts) }
-                } else if let none = screen.noAlerts {
-                    Text(verbatim: none).type(13, 19, .regular, .default, Paper.secondary)
-                    if screen.alertsLeftOut + screen.alertsElsewhere > 0 {
-                        Text("Not shown: \(screen.alertsLeftOut) older, \(screen.alertsElsewhere) for other places.").type(12, 16, .regular, .default, Paper.tertiary)
-                    }
+        if screen.alertCount > 0 {
+            Panel(title: "Official warnings", symbol: "exclamationmark.triangle.fill", background: Paper.color(0xFDEBD3, 0x3A2A14), color: Ink.warning.color) {
+                if let alert = screen.alert { StoryButton(story: alert, size: .alert) }
+                PageLink(title: screen.alertCount == 1 ? "All alerts" : "All \(screen.alertCount) alerts") { open(.alerts) }
+            }
+        } else if let none = screen.noAlerts {
+            // Without a warning there is nothing to warn about, so this one stays gray.
+            Panel(title: "Official warnings", symbol: "checkmark.circle", background: Self.quiet) {
+                Text(verbatim: none).type(13, 19, .regular, .default, Paper.secondary)
+                if screen.alertsLeftOut + screen.alertsElsewhere > 0 {
+                    Text("Not shown: \(screen.alertsLeftOut) older, \(screen.alertsElsewhere) for other places.").type(12, 16, .regular, .default, Paper.tertiary)
                 }
             }
         }
-        if hasDay {
-            SectionHeading(title: Text("Your day"), symbol: "calendar", isFirst: !hasAlerts)
-            DayView(entries: screen.entries)
+        if !screen.events.isEmpty {
+            Panel(title: "Your day", symbol: "calendar", background: Paper.color(0xE6F0FB, 0x18283B), color: Ink.events.color) {
+                EntryList(entries: screen.events)
+            }
         }
+        if hasReminders {
+            Panel(title: "Reminders", symbol: "checklist", background: Paper.color(0xECE9FA, 0x2A2540), color: Ink.reminders.color) {
+                if !screen.reminders.isEmpty {
+                    label("Today")
+                    EntryList(entries: screen.reminders)
+                }
+                if !screen.overdue.isEmpty {
+                    label("Overdue").padding(.top, screen.reminders.isEmpty ? 0 : 6)
+                    EntryList(entries: screen.overdue)
+                }
+                if screen.reminders.isEmpty && screen.overdue.isEmpty { Text("Nothing due today.").type(14, 20) }
+                if screen.olderReminders > 0 {
+                    Text("Older reminders not shown: \(screen.olderReminders). The Reminders app has all of them.").type(12, 16, .regular, .default, Paper.tertiary)
+                }
+            }
+        }
+    }
+
+    private static let quiet = Paper.color(0xF1EEE6, 0x272523)
+
+    private func label(_ title: LocalizedStringKey) -> some View {
+        Text(title).type(12, 16, .semibold, .default, Ink.reminders.color).accessibilityAddTraits(.isHeader).padding(.bottom, -4)
     }
 
     @ViewBuilder private func inShort(_ count: Int) -> some View {
         if !screen.inShort.isEmpty {
-            SectionHeading(title: Text("In short"), symbol: "list.bullet", isFirst: !hasAlerts && !hasDay && width >= Self.narrow)
-            VStack(alignment: .leading, spacing: 12) {
+            Panel(title: "In short", symbol: "list.bullet", background: Self.quiet) {
                 ForEach(screen.inShort.prefix(count)) { story in
                     if story.id != screen.inShort.first?.id { Hairline() }
                     StoryButton(story: story, size: .short)
                 }
-                PageLink(title: "All \(screen.storyCount) stories") { open(.stories) }.padding(.top, 4)
+                PageLink(title: "All \(screen.storyCount) stories") { open(.stories) }.padding(.top, 2)
             }
         }
     }
@@ -249,10 +311,9 @@ struct BriefPartPage: View {
         PaperPage {
             LazyVStack(alignment: .leading, spacing: 0) {
                 Text(part == .alerts ? "All alerts" : "All stories").type(34, 40, .semibold, .serif).accessibilityAddTraits(.isHeader).padding(.top, 14).padding(.bottom, 14)
-                Rectangle().fill(Paper.text).frame(height: 2).accessibilityHidden(true)
                 ForEach(part == .alerts ? screen.alerts : screen.stories) { group in
                     let isFirst = group.id == (part == .alerts ? screen.alerts : screen.stories).first?.id
-                    SectionHeading(title: group.id.title, size: 20, count: group.stories.count, isFirst: isFirst).padding(.top, isFirst ? 16 : 8)
+                    SectionHeading(title: group.id.title, size: 20, count: group.stories.count, color: group.id.color, space: isFirst ? 0 : 40)
                     ForEach(group.stories) { story in
                         if story.id != group.stories.first?.id { Hairline().padding(.vertical, 14) }
                         StoryButton(story: story, size: .list)
@@ -301,37 +362,50 @@ private struct PageLink: View {
     }
 }
 
-private struct DayView: View {
+/// Events with their time in front, or reminders with a circle in front and their time behind.
+private struct EntryList: View {
     let entries: [BriefScreen.Entry]
-    static let entriesShown = 6
+    static let entriesShown = 5
     @State private var isShowingAll = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(entries.prefix(isShowingAll ? .max : Self.entriesShown).enumerated()), id: \.offset) { index, entry in
-                if index > 0, entry.isReminder, !entries[index - 1].isReminder {
-                    Text("Reminders").type(13, 18, .semibold, .default, Paper.secondary).accessibilityAddTraits(.isHeader).padding(.top, 12).padding(.bottom, 2)
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    Group {
-                        switch entry.kind {
-                        case .allDay: Text("All day")
-                        case .at(let start): Text(start, format: .dateTime.hour().minute()).monospacedDigit()
-                        case .reminder(let isOverdue):
-                            Text(verbatim: " ").overlay(alignment: .leading) { Circle().strokeBorder(Paper.tertiary, lineWidth: 1.5).frame(width: 14, height: 14) }
-                                .accessibilityLabel(isOverdue ? "Overdue reminder" : "Reminder").help(isOverdue ? "Overdue reminder" : "Reminder")
-                        }
+        VStack(alignment: .leading, spacing: 9) {
+            ForEach(Array(entries.prefix(isShowingAll ? .max : Self.entriesShown).enumerated()), id: \.offset) { _, entry in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    switch entry.kind {
+                    case .allDay: time(Text("All day")).frame(width: 46, alignment: .leading)
+                    case .at(let start): time(Text(start, format: .dateTime.hour().minute())).frame(width: 46, alignment: .leading)
+                    case .today, .overdue: Image(systemName: "circle").font(.system(size: 13)).foregroundStyle(Ink.reminders.color).accessibilityHidden(true)
                     }
-                    .type(14, 20, .regular, .default, Paper.secondary).frame(width: 52, alignment: .leading)
                     Text(verbatim: entry.title + (entry.count > 1 ? " ×\(entry.count)" : "")).type(14, 20).lineLimit(2).help(Text(verbatim: entry.title))
+                    switch entry.kind {
+                    case .today(let due?):
+                        Spacer(minLength: 0)
+                        time(Text(due, format: .dateTime.hour().minute()))
+                    case .overdue(let due):
+                        Spacer(minLength: 0)
+                        time(Text(due, format: .dateTime.weekday().day()))
+                    default: EmptyView()
+                    }
                 }
-                .padding(.vertical, 6)
                 .accessibilityElement(children: .combine)
             }
             if entries.count > Self.entriesShown && !isShowingAll {
-                PageLink(title: "Show all \(entries.count)") { isShowingAll = true }.padding(.top, 6)
+                PageLink(title: "Show all \(entries.count)") { isShowingAll = true }
             }
         }
+    }
+
+    private func time(_ text: Text) -> some View { text.type(13, 20, .medium, .default, Paper.secondary).monospacedDigit().lineLimit(1).fixedSize() }
+}
+
+/// Says what a story is about, in the colour of its topic.
+private struct TopicLabel: View {
+    let story: BriefScreen.Story
+
+    var body: some View {
+        story.label.type(12, 16, .semibold, .default, story.ink.color)
+            .padding(.horizontal, 8).padding(.vertical, 2).background(story.ink.tint, in: .capsule)
     }
 }
 
@@ -364,14 +438,14 @@ private struct StoryButton: View {
         case .lead, .leadNarrow:
             let isNarrow = size == .leadNarrow
             VStack(alignment: .leading, spacing: 0) {
-                story.label.type(12, 16, .semibold, .default, Paper.accent).padding(.bottom, 6)
+                TopicLabel(story: story).padding(.bottom, 7)
                 title.type(isNarrow ? 34 : 44, isNarrow ? 38 : 48, .semibold, .serif).lineLimit(3).frame(maxWidth: 580, alignment: .leading)
                 text?.type(18, 26, .regular, .serif, Paper.secondary).lineLimit(3).frame(maxWidth: 560, alignment: .leading).padding(.top, 12)
                 caption.padding(.top, 7)
             }
         case .grid:
             VStack(alignment: .leading, spacing: 0) {
-                story.label.type(12, 16, .semibold, .default, Paper.accent).padding(.bottom, 6)
+                TopicLabel(story: story).padding(.bottom, 7)
                 title.type(20, 25, .semibold, .serif).lineLimit(3)
                 text?.type(13, 19, .regular, .default, Paper.secondary).lineLimit(2).padding(.top, 6)
                 caption.padding(.top, 7)
@@ -389,12 +463,9 @@ private struct StoryButton: View {
             }
         case .alert:
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 13)).foregroundStyle(Paper.orange).accessibilityLabel("Official warning")
-                    // The publisher's name in front takes room that the warning needs. It is in the caption of the whole text.
-                    Text(verbatim: story.shown.title.replacing(#/^\p{Lu}{2,5}: /#, with: "")).underline(isHovered, color: Paper.tertiary)
-                        .type(14, 20, .semibold).lineLimit(2)
-                }
+                // The publisher's name in front takes room that the warning needs. It is in the caption of the whole text.
+                Text(verbatim: story.shown.title.replacing(#/^\p{Lu}{2,5}: /#, with: "")).underline(isHovered, color: Paper.tertiary)
+                    .type(15, 20, .semibold).lineLimit(3)
                 text?.type(14, 20, .regular, .default, Paper.secondary).lineLimit(2)
             }
         }
@@ -454,10 +525,6 @@ private struct CopyLink: View {
     }
 }
 
-private extension BriefScreen.Entry {
-    var isReminder: Bool { if case .reminder = kind { true } else { false } }
-}
-
 private extension BriefScreen.Story {
     /// Only the source whose text is shown.
     var ownCaption: String { [source, age].compactMap(\.self).joined(separator: " · ") }
@@ -485,7 +552,35 @@ private extension BriefScreen.Group.Heading {
     }
 }
 
+private extension BriefScreen.Story {
+    var ink: Ink { topic?.ink ?? .plain }
+}
+
+private extension BriefScreen.Group.Heading {
+    var color: Color {
+        switch self {
+        case .onLand, .atSea: Ink.warning.color
+        case .topic(let topic): topic.ink.color
+        case .cancelled, .source: Paper.text
+        }
+    }
+}
+
 private extension NewsTopic {
+    var ink: Ink {
+        switch self {
+        case .officialWarnings: .warning
+        case .weatherAndSafety: Ink(0xB23A0A, 0xFF9E6B)
+        case .transport: Ink(0x0B5FA5, 0x7DBBFF)
+        case .pricesAndInterest: Ink(0x1F6F3A, 0x7FD69A)
+        case .taxAndBenefits: Ink(0x0B6B63, 0x6FD3C8)
+        case .powerAndEnergy: Ink(0x7F5600, 0xF0C04F)
+        case .health: Ink(0xA81E54, 0xFF92B8)
+        case .lawAndServices: Ink(0x5B3FB0, 0xBBAAFF)
+        case .workAndSchool: Ink(0x7A431C, 0xE0AE86)
+        }
+    }
+
     var title: LocalizedStringKey {
         switch self {
         case .officialWarnings: "Official warnings"

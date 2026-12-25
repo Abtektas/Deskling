@@ -46,16 +46,40 @@ public struct Brief: Codable, Sendable, Equatable {
     public struct Reminder: Codable, Sendable, Equatable {
         public var title: String
         public var due: Date
-        public var isOverdue: Bool
-        public init(title: String, due: Date, isOverdue: Bool) {
-            (self.title, self.due, self.isOverdue) = (title, due, isOverdue)
+        /// False when it is due some time that day.
+        public var hasTime: Bool
+        public init(title: String, due: Date, hasTime: Bool) {
+            (self.title, self.due, self.hasTime) = (title, due, hasTime)
+        }
+
+        /// How long ago a reminder can have been due and still be listed. Older ones are mostly forgotten, not planned for today.
+        static let overdueDays = 7
+
+        /// Splits what is not done yet by the day it was due, not by the hour: what was due this morning is still for today.
+        static func sorted(_ open: [Reminder], on day: Date, calendar: Calendar = .current) -> (today: [Reminder], overdue: [Reminder], older: Int) {
+            var today: [Reminder] = [], overdue: [Reminder] = [], older = 0
+            for reminder in open {
+                let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: reminder.due), to: calendar.startOfDay(for: day)).day ?? 0
+                switch days {
+                case ..<0: break
+                case 0: today.append(reminder)
+                case ...overdueDays: overdue.append(reminder)
+                default: older += 1
+                }
+            }
+            return (today.sorted { $0.due < $1.due }, overdue.sorted { $0.due > $1.due }, older)
         }
     }
 
     public var date: Date
     /// The user's own day is only in memory. macOS guards it with a permission, and a saved copy would go around that.
     public private(set) var events: [Event] = []
+    /// Due today, earliest first.
     public private(set) var reminders: [Reminder] = []
+    /// Due in the last days and not done, latest first.
+    public private(set) var overdue: [Reminder] = []
+    /// How many have been overdue for longer. They are only counted.
+    public private(set) var olderReminders = 0
     /// What could not be read or shown of the day.
     public private(set) var dayProblems: [String] = []
     public var news: [NewsLine] = []
@@ -86,10 +110,17 @@ public struct Brief: Codable, Sendable, Equatable {
         self.events = (events ?? []).prefix(Self.maxEvents).map { .init(title: Self.shortened($0.title), start: $0.start, isAllDay: $0.isAllDay) }
         let eventsLeftOut = (events ?? []).count - self.events.count
         if eventsLeftOut > 0 { dayProblems.append(String(localized: "Later events not shown: \(eventsLeftOut). The Calendar app has all of them.")) }
-        // By due date, so the ones of today and the latest overdue ones stay.
-        self.reminders = (reminders ?? []).suffix(Self.maxReminders).map { .init(title: Self.shortened($0.title), due: $0.due, isOverdue: $0.isOverdue) }
-        let leftOut = (reminders ?? []).count - self.reminders.count
-        if leftOut > 0 { dayProblems.append(String(localized: "Older reminders not shown: \(leftOut). The Reminders app has all of them.")) }
+        let sorted = Reminder.sorted(reminders ?? [], on: date)
+        // The ones of today come first.
+        self.reminders = sorted.today.prefix(Self.maxReminders).map(Self.shortened)
+        overdue = sorted.overdue.prefix(Self.maxReminders - self.reminders.count).map(Self.shortened)
+        olderReminders = sorted.older
+        let leftOut = sorted.today.count + sorted.overdue.count - self.reminders.count - overdue.count
+        if leftOut > 0 { dayProblems.append(String(localized: "Further reminders not shown: \(leftOut). The Reminders app has all of them.")) }
+    }
+
+    private static func shortened(_ reminder: Reminder) -> Reminder {
+        .init(title: shortened(reminder.title), due: reminder.due, hasTime: reminder.hasTime)
     }
 
     private static func shortened(_ title: String) -> String {
@@ -98,7 +129,7 @@ public struct Brief: Codable, Sendable, Equatable {
 
     /// For a brief whose news changed while the day was read.
     public mutating func takeDay(from other: Brief) {
-        (events, reminders, dayProblems) = (other.events, other.reminders, other.dayProblems)
+        (events, reminders, overdue, olderReminders, dayProblems) = (other.events, other.reminders, other.overdue, other.olderReminders, other.dayProblems)
     }
 }
 
@@ -106,6 +137,7 @@ public struct Brief: Codable, Sendable, Equatable {
 public protocol BriefDay: Sendable {
     /// Nil when the user has not allowed access.
     func events(on day: Date) async -> [Brief.Event]?
+    /// All that are not done and were due that day or before.
     func reminders(on day: Date) async -> [Brief.Reminder]?
 }
 
@@ -284,17 +316,16 @@ public struct SystemBriefDay: BriefDay {
 
     public func reminders(on day: Date) async -> [Brief.Reminder]? {
         guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return nil }
-        let store = EKEventStore(), (start, end) = today(day)
+        let store = EKEventStore(), (_, end) = today(day)
         let predicate = store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: end, calendars: nil)
         return await withCheckedContinuation { continuation in
             store.fetchReminders(matching: predicate) { found in
                 let reminders = (found ?? []).compactMap { reminder -> Brief.Reminder? in
                     guard let parts = reminder.dueDateComponents, let due = Calendar.current.date(from: parts), due < end
                     else { return nil }
-                    // Without a time, it is due the whole day.
-                    return .init(title: reminder.title ?? "", due: due, isOverdue: due < (parts.hour == nil ? start : day))
+                    return .init(title: reminder.title ?? "", due: due, hasTime: parts.hour != nil)
                 }
-                continuation.resume(returning: reminders.sorted { $0.due < $1.due })
+                continuation.resume(returning: reminders)
             }
         }
     }

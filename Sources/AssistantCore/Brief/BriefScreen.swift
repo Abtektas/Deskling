@@ -3,7 +3,14 @@ import Foundation
 /// Everything the brief's screen shows, ready to lay out. A view adds no rules of its own, so a new design only replaces the view.
 public struct BriefScreen: Sendable, Equatable {
     public struct Entry: Sendable, Equatable {
-        public enum Kind: Sendable, Hashable { case allDay, at(Date), reminder(isOverdue: Bool) }
+        public enum Kind: Sendable, Hashable {
+            /// An event.
+            case allDay, at(Date)
+            /// A reminder for today, with its time if it has one.
+            case today(Date?)
+            /// A reminder that was due on an earlier day.
+            case overdue(Date)
+        }
         public var kind: Kind
         public var title: String
         /// More than 1 when the same reminder exists several times.
@@ -45,8 +52,12 @@ public struct BriefScreen: Sendable, Equatable {
 
     /// When the brief was made.
     public let date: Date
-    /// Events by time, then reminders.
-    public let entries: [Entry]
+    /// By time.
+    public let events: [Entry]
+    public let reminders: [Entry]
+    public let overdue: [Entry]
+    /// Reminders that have been overdue for longer than those listed.
+    public let olderReminders: Int
     public let lead: Story?
     /// Up to four, from different topics where possible.
     public let grid: [Story]
@@ -85,8 +96,10 @@ public struct BriefScreen: Sendable, Equatable {
             lines.isEmpty ? nil : Group(id: heading, stories: lines.map { all[$0] })
         }
         date = brief.date
-        entries = brief.events.map { Entry(kind: $0.isAllDay ? .allDay : .at($0.start), title: $0.title.showingHiddenCharacters) }
-            + Self.merged(brief.reminders)
+        events = brief.events.map { Entry(kind: $0.isAllDay ? .allDay : .at($0.start), title: $0.title.showingHiddenCharacters) }
+        reminders = Self.merged(brief.reminders) { .today($0.hasTime ? $0.due : nil) }
+        overdue = Self.merged(brief.overdue) { .overdue(Calendar.current.startOfDay(for: $0.due)) }
+        olderReminders = brief.olderReminders
         lead = overview.lead.map { all[$0] }
         grid = overview.grid.map { all[$0] }
         inShort = overview.inShort.map { all[$0] }
@@ -115,10 +128,10 @@ public struct BriefScreen: Sendable, Equatable {
     }
 
     /// Equal reminders once, with their number.
-    private static func merged(_ reminders: [Brief.Reminder]) -> [Entry] {
+    private static func merged(_ reminders: [Brief.Reminder], _ kind: (Brief.Reminder) -> Entry.Kind) -> [Entry] {
         var entries: [Entry] = [], places: [[AnyHashable]: Int] = [:]
         for reminder in reminders {
-            let entry = Entry(kind: .reminder(isOverdue: reminder.isOverdue), title: reminder.title.showingHiddenCharacters)
+            let entry = Entry(kind: kind(reminder), title: reminder.title.showingHiddenCharacters)
             if let same = places[[entry.kind, entry.title]] { entries[same].count += 1 } else {
                 places[[entry.kind, entry.title]] = entries.count
                 entries.append(entry)
@@ -130,7 +143,7 @@ public struct BriefScreen: Sendable, Equatable {
     /// The first event that is still to come on the brief's own day.
     public func nextEvent(after now: Date) -> (title: String, start: Date)? {
         guard Calendar.current.isDate(date, inSameDayAs: now) else { return nil }
-        for entry in entries { if case .at(let start) = entry.kind, start > now { return (entry.title, start) } }
+        for entry in events { if case .at(let start) = entry.kind, start > now { return (entry.title, start) } }
         return nil
     }
 
