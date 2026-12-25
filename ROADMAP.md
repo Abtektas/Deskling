@@ -4,7 +4,7 @@ What Deskling can do, what is wrong or missing, and what comes next. This page d
 
 ## What is there
 
-Tested on one M4 Mac with macOS 27.3, by hand and with 134 unit tests:
+Tested on one M4 Mac with macOS 27.3, by hand and with 136 unit tests:
 
 - Chat with Apple's on-device model, with saved conversations and 12 ready-made prompts
 - Five tools on the Mac: open an app, find files, open or show a file, read the system status, create a reminder. Opening a file and creating a reminder wait for your click.
@@ -13,7 +13,7 @@ Tested on one M4 Mac with macOS 27.3, by hand and with 134 unit tests:
 - Norwegian news translated to English on the Mac
 - An app icon
 
-After 0.1.1, not in a release yet: official warnings for one county instead of the whole country, colours and clearer sections in the brief, a way to jump to a topic, and reminders only from today and the last 7 days instead of every one that was never done.
+After 0.1.1, not in a release yet: official warnings for one county instead of the whole country, colours and clearer sections in the brief, a way to jump to a topic, and reminders only from today and the last 7 days instead of every one that was never done. Version 0.1.1 does not have these.
 
 ## What comes next
 
@@ -62,12 +62,14 @@ Besides steps 1, 2, 4 and 5 above:
 - The note that the app is waiting for macOS while a real permission dialog is open, and the pause that keeps a double-click from allowing the next request
 - The download of the translation languages
 - Opening the ready-made prompts from the menu next to the message field
+- The new page of the brief in the real window: clicks, keyboard and VoiceOver. So far it was only drawn off-screen, light and dark, wide and narrow.
+- The setting for the county of the official warnings, clicked by hand
 - The look of the app icon in Finder and the Dock
 - The rule that a long confirmation must be read to its end before you can allow it has no automatic test
 
 ## Security
 
-A light review is done. All of the app's code was read once, by an AI model, including the last fixes. Together with a full scan that did not finish, it found 13 problems, 1 of medium and 12 of low severity. All have a fix. Of one, the short time between checking and opening a file, a small part remains, as listed under the known problems.
+A light review is done. All of the app's code was read once, by an AI model, including the last fixes of 0.1.1. The changes after it had only a short review by the AI model that wrote them, which led to four small fixes. Together with a full scan that did not finish, it found 13 problems, 1 of medium and 12 of low severity. All have a fix. Of one, the short time between checking and opening a file, a small part remains, as listed under the known problems.
 
 This is not a full scan. Still to do:
 

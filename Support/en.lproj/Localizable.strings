@@ -192,3 +192,4 @@
 "Shows all stories about this" = "Shows all stories about this";
 "Scrolls to these stories" = "Scrolls to these stories";
 "Warnings not shown: %lld older, %lld for other places." = "Warnings not shown: %lld older, %lld for other places.";
+"There may be official warnings that are not shown." = "There may be official warnings that are not shown.";

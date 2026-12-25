@@ -1050,9 +1050,22 @@ private final class FakeWeb: URLProtocol {
                 return rss("")
             }
             #expect(BriefScreen(failed, language: .english).noAlerts == nil && failed.problems.count == 1)
+            // It is said where the warnings are.
+            let screen = BriefScreen(failed, language: .english)
+            #expect(screen.alertProblems == failed.problems && screen.problems.isEmpty)
         }
         #expect(BriefScreen(try await brief(nil) { _, _ in rss("") }, language: .english).noAlerts == nil)
         #expect(BriefScreen(try await brief(.oslo, []) { _, _ in rss("") }, language: .english).noAlerts == nil)
+    }
+
+    @Test func aWarningWithoutATitleIsNotLost() async throws {
+        let made = try await brief(.oslo, [Self.varsom]) { _, _ in rss("<item><description>&lt;p&gt;Flom i Oslo&lt;/p&gt;&lt;p&gt;Mer&lt;/p&gt;</description></item>") }
+        #expect(made.news.map(\.title) == ["Flom i Oslo"] && made.noWarningsFrom == nil)
+    }
+
+    @Test func hiddenCharactersDoNotHideAPlace() async throws {
+        let made = try await brief(.oslo, [Self.varsom]) { _, _ in rss(item("Flom i Nordland og Øst\u{AD}landet") + item("Skred i Nordland og Os\u{200B}lo")) }
+        #expect(made.news.count == 2 && made.warningsElsewhere == nil)
     }
 
     @Test func settingsWithoutACountyStillLoad() throws {

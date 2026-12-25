@@ -106,6 +106,7 @@ public struct BriefSource: Codable, Sendable, Equatable, Identifiable {
     }
 
     var label: String { Self.label(name, at: url) }
+    var failure: String { String(localized: "Couldn't read \(label).") }
 }
 
 public struct FeedItem: Sendable, Equatable {
@@ -231,10 +232,12 @@ public enum FeedParser {
             defer { path.removeLast() }
             guard path.count == itemDepth else { return }
             itemDepth = nil
-            let title = WebText.plain(fields["title"]?.text ?? "").replacingOccurrences(of: "\n", with: " ")
-            guard !title.isEmpty else { return }
+            var title = WebText.plain(fields["title"]?.text ?? "").replacingOccurrences(of: "\n", with: " ")
             let bodies = ["description", "summary", "content", "content:encoded"].compactMap { fields[$0]?.text }
             let body = bodies.lazy.map(WebText.plain).first { !$0.isEmpty } ?? ""
+            // RSS allows an item without a title. A warning must not get lost because of that.
+            if title.isEmpty { title = String(body.prefix { $0 != "\n" }) }
+            guard !title.isEmpty else { return }
             let link = (fields["link"]?.text.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { URL(string: $0) }
             let date = ["pubDate", "published", "updated", "dc:date"].lazy.compactMap { self.fields[$0]?.text }.compactMap(WebText.date).first
             items.append(FeedItem(title: title.limited(to: maxTitle), text: body,

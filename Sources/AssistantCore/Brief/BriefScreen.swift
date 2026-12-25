@@ -70,8 +70,10 @@ public struct BriefScreen: Sendable, Equatable {
     public let stories: [Group]
     public let storyCount: Int
     public let hasTranslations: Bool
-    /// What could not be read.
+    /// What could not be read, without the warnings.
     public let problems: [String]
+    /// Warning sources that could not be read. Shown where the warnings are, because a missing one must not look like no warning.
+    public let alertProblems: [String]
     /// Older or further warnings that are not in the brief.
     public let alertsLeftOut: Int
     /// Warnings that name other parts of the country than the chosen one.
@@ -119,7 +121,9 @@ public struct BriefScreen: Sendable, Equatable {
             }
         storyCount = newest.count
         hasTranslations = all.contains { $0.translation == .translated }
-        problems = brief.dayProblems + brief.problems
+        let failures = BriefSource.warnings.map(\.failure)
+        alertProblems = brief.problems.filter(failures.contains)
+        problems = brief.dayProblems + brief.problems.filter { !failures.contains($0) }
         alertsLeftOut = brief.warningsLeftOut ?? 0
         alertsElsewhere = brief.warningsElsewhere ?? 0
         noAlerts = brief.county.flatMap { county in

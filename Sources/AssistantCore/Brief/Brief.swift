@@ -198,7 +198,7 @@ public struct BriefMaker: Sendable {
         var stories: [String: [Int]] = [:]
         for (source, items) in zip(sources, feeds) {
             guard var items else {
-                brief.problems.append(String(localized: "Couldn't read \(source.label)."))
+                brief.problems.append(source.failure)
                 continue
             }
             let isWarning = BriefSource.warnings.contains(source)

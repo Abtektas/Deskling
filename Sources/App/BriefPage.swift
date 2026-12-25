@@ -264,6 +264,13 @@ struct BriefPage: View {
             }
             .type(13, 18, .regular, .default, Paper.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
+        if !screen.alertProblems.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Image(systemName: "exclamationmark.circle").font(.system(size: 12)).accessibilityHidden(true)
+                Text(verbatim: (screen.alertProblems + [String(localized: "There may be official warnings that are not shown.")]).joined(separator: " "))
+            }
+            .type(13, 18, .regular, .default, Paper.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        }
         if !screen.events.isEmpty {
             Panel(title: "Your day", symbol: "calendar", background: Paper.color(0xE6F0FB, 0x18283B), color: Ink.events.color) {
                 EntryList(entries: screen.events)
@@ -314,7 +321,7 @@ struct BriefPage: View {
         var notes = screen.hasTranslations ? [String(localized: "Translated on this Mac. May contain mistakes.")] : []
         // These have no place of their own when there is nothing else to show there.
         if screen.events.isEmpty, !hasReminders, let olderRemindersNote { notes.append(olderRemindersNote) }
-        if screen.noAlerts != nil, screen.alertsLeftOut + screen.alertsElsewhere > 0 {
+        if screen.alertCount == 0, screen.alertsLeftOut + screen.alertsElsewhere > 0 {
             notes.append(String(localized: "Warnings not shown: \(screen.alertsLeftOut) older, \(screen.alertsElsewhere) for other places."))
         }
         return notes + screen.problems
@@ -471,7 +478,7 @@ private struct Pill: View {
             title.fontWeight(.semibold).underline(isHovered)
             if let count { Text(count, format: .number).monospacedDigit() }
         }
-        .type(12, 16, .regular, .default, ink.color).lineLimit(1)
+        .type(12, 16, .regular, .default, ink.color).lineLimit(1).truncationMode(.middle)
         .padding(.horizontal, 8).padding(.vertical, 2).background(ink.tint, in: .capsule)
     }
 }
