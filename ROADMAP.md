@@ -50,7 +50,8 @@ In this order. Step 3 has been started.
   | Stories | World news that stayed with Norway | Norwegian or Nordic news put with the world |
   |---|---|---|
   | 100, used to make the rules | 5 of 38 | 0 of 56 |
-  | 207 others | 3 of 18 | 3 of 159 |
+  | 207 others, first run | 5 of 18 | 3 of 159 |
+  | The same 207, after the rules were changed | 3 of 18 | 3 of 159 |
   | 120 others, not seen before | 6 of 29 | 2 of 78 |
 
   The rest was unclear or concerned both. World stories that stay mostly name no country, such as those about films or people. The rules know Norwegian and English names, and a feed in another language is judged by the end of its address.
