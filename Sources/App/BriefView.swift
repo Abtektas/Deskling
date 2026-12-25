@@ -8,7 +8,7 @@ struct BriefView: View {
     @State private var path: [BriefPart] = []
 
     var body: some View {
-        let screen = runner.contents.latest.map { BriefScreen($0, language: runner.language, area: runner.area) }
+        let screen = runner.contents.latest.map { BriefScreen($0, language: runner.language, area: runner.area, translatesNRK: runner.translatesNRK) }
         NavigationStack(path: $path) {
             Group {
                 if let screen {
@@ -139,6 +139,12 @@ struct BriefSettingsView: View {
                                 Text("macOS needs to download Norwegian and English for translation first.").foregroundStyle(.secondary)
                                 Spacer()
                                 Button("Download…") { download = NewsTranslator.download }
+                            }
+                        }
+                        if runner.language == .english {
+                            Toggle(isOn: Binding { runner.translatesNRK } set: { runner.setTranslatesNRK($0) }) {
+                                Text("Translate NRK too")
+                                Text("NRK asks that its titles and texts are not changed. A translation on your Mac is your own choice.")
                             }
                         }
                     } footer: {

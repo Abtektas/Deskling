@@ -88,11 +88,11 @@ public struct BriefScreen: Sendable, Equatable {
     /// Says that the chosen county had no warnings. Nil when there are some, or when a source could not be read.
     public let noAlerts: String?
 
-    public init(_ brief: Brief, language: NewsLanguage, area: NewsArea = .everywhere) {
+    public init(_ brief: Brief, language: NewsLanguage, area: NewsArea = .everywhere, translatesNRK: Bool = false) {
         let overview = BriefOverview(brief, area: area)
         let all = brief.news.enumerated().map { index, line in
             let original = Story.Words(title: line.title, text: line.text)
-            let isNeeded = language == .english && line.isNorwegian == true
+            let isNeeded = language == .english && line.isToTranslate(withNRK: translatesNRK)
             let place = area == .everywhere || line.topic == .officialWarnings ? .norway : line.place
             let translated = isNeeded ? line.english.flatMap { english in english.title.map { Story.Words(title: $0, text: english.text) } } : nil
             return Story(id: index, topic: line.topic, shown: translated ?? original, original: original,

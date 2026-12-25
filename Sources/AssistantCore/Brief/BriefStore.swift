@@ -15,6 +15,8 @@ public struct BriefStore: Sendable {
         public var county: County?
         /// Nil for everywhere.
         public var area: NewsArea?
+        /// Nil for no, see `NewsLine.isToTranslate`.
+        public var translatesNRK: Bool?
         public init() {}
 
         public var chosenSources: [BriefSource] {

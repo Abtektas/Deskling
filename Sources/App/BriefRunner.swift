@@ -87,6 +87,14 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
         translateTheRest()
     }
 
+    var translatesNRK: Bool { contents.translatesNRK ?? false }
+
+    func setTranslatesNRK(_ isOn: Bool) {
+        contents.translatesNRK = isOn
+        save()
+        translateTheRest()
+    }
+
     /// Used from the next brief on.
     func setCounty(_ county: County?) {
         contents.county = county
@@ -116,7 +124,7 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
         guard language == .english, let brief = contents.latest else { return }
         translation = Task {
             // What stays Norwegian is still marked as not translated, so a failure here needs no message of its own.
-            for part in NewsTranslator.parts(of: brief, lines: BriefOverview(brief, area: area).shown + brief.news.indices) {
+            for part in NewsTranslator.parts(of: brief, lines: BriefOverview(brief, area: area).shown + brief.news.indices, withNRK: translatesNRK) {
                 guard let texts = try? await NewsTranslator().translate(part.map { brief.news[$0] }),
                       !Task.isCancelled, contents.latest?.date == brief.date else { return }
                 for (line, text) in zip(part, texts) { contents.latest?.news[line].english = text }
@@ -181,7 +189,7 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
         }
         if language == .english {
             // Only the first screen, so that the brief does not have to wait for everything.
-            for part in NewsTranslator.parts(of: brief, lines: BriefOverview(brief, area: area).shown) {
+            for part in NewsTranslator.parts(of: brief, lines: BriefOverview(brief, area: area).shown, withNRK: translatesNRK) {
                 guard let texts = try? await NewsTranslator().translate(part.map { brief.news[$0] }) else { break }
                 for (line, text) in zip(part, texts) { brief.news[line].english = text }
             }

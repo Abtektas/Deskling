@@ -47,6 +47,14 @@ enum KeptTerm: String, CaseIterable {
     }
 }
 
+extension NewsLine {
+    /// NRK's terms for its feeds ask that titles and texts are not changed, so its news is translated only when the user wants that.
+    func isToTranslate(withNRK: Bool) -> Bool {
+        guard isNorwegian == true else { return false }
+        return withNRK || !(address.flatMap(WebLoader.host).map { $0 == "nrk.no" || $0.hasSuffix(".nrk.no") } ?? source.hasPrefix("NRK"))
+    }
+}
+
 /// Translates Norwegian news on this Mac. Each text is a request of its own, so a text can only spoil its own translation.
 public struct NewsTranslator: Sendable {
     public typealias Translate = @Sendable ([String]) async throws -> [String]
@@ -82,8 +90,8 @@ public struct NewsTranslator: Sendable {
     }
 
     /// The lines that still need a translation, in parts that take a few seconds each.
-    public static func parts(of brief: Brief, lines: [Int]) -> [[Int]] {
-        let open = lines.filter { brief.news[$0].isNorwegian == true && brief.news[$0].english == nil }
+    public static func parts(of brief: Brief, lines: [Int], withNRK: Bool) -> [[Int]] {
+        let open = lines.filter { brief.news[$0].isToTranslate(withNRK: withNRK) && brief.news[$0].english == nil }
         return stride(from: 0, to: open.count, by: batch).map { Array(open[$0..<min($0 + batch, open.count)]) }
     }
 

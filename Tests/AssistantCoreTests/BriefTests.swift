@@ -974,7 +974,27 @@ private final class FakeWeb: URLProtocol {
         done.english = .init()
         other.isNorwegian = nil
         brief.news = (0..<8).map { line("a\($0)") } + [done, other]
-        #expect(NewsTranslator.parts(of: brief, lines: Array(brief.news.indices)) == [[0, 1, 2, 3, 4, 5], [6, 7]])
+        #expect(NewsTranslator.parts(of: brief, lines: Array(brief.news.indices), withNRK: false) == [[0, 1, 2, 3, 4, 5], [6, 7]])
+    }
+
+    @Test func nrkStaysNorwegianUnlessTheUserWantsATranslation() throws {
+        var brief = Brief(date: .now)
+        brief.news = [line("Fra NRK"), line("Fra NRK Oslo"), line("Fra VG"), line("Gammel fra NRK")]
+        for (index, address) in ["https://www.nrk.no/toppsaker.rss", "https://www.nrk.no/oslo.rss", "https://www.vg.no/rss/feed"].enumerated() { brief.news[index].address = URL(string: address) }
+        brief.news[3].source = "NRK"
+        #expect(NewsTranslator.parts(of: brief, lines: [0, 1, 2, 3], withNRK: false) == [[2]])
+        #expect(NewsTranslator.parts(of: brief, lines: [0, 1, 2, 3], withNRK: true) == [[0, 1, 2, 3]])
+
+        func states(_ withNRK: Bool) -> [BriefScreen.Story.Translation] {
+            BriefScreen(brief, language: .english, translatesNRK: withNRK).stories.flatMap(\.stories).sorted { $0.id < $1.id }.map(\.translation)
+        }
+        #expect(states(false) == [.notNeeded, .notNeeded, .missing, .notNeeded] && states(true) == Array(repeating: .missing, count: 4))
+        // A translation from before the switch was turned off is not shown, and the order of the page does not change.
+        for index in brief.news.indices { brief.news[index].english = .init(title: "English \(index)") }
+        let off = BriefScreen(brief, language: .english), on = BriefScreen(brief, language: .english, translatesNRK: true)
+        #expect(off.stories.flatMap(\.stories).first { $0.id == 0 }?.shown.title == "Fra NRK")
+        #expect(on.stories.flatMap(\.stories).first { $0.id == 0 }?.shown.title == "English 0")
+        #expect(off.lead?.id == on.lead?.id && off.grid.map(\.id) == on.grid.map(\.id))
     }
 
     @Test func usesTheOfficialEnglishWarnings() async throws {
@@ -1196,8 +1216,9 @@ private final class FakeWeb: URLProtocol {
         #expect(screen.worldCount == 1 && screen.lead?.id == 1)
         let saved = #"{"schedule":{"isOn":true,"hour":7,"minute":30},"chosen":[],"added":[],"language":"english"}"#
         var contents = try JSONDecoder().decode(BriefStore.Contents.self, from: Data(saved.utf8))
-        #expect(contents.area == nil)
+        #expect(contents.area == nil && contents.translatesNRK == nil && contents.schedule.isOn)
         contents.area = .nordic
-        #expect(try JSONDecoder().decode(BriefStore.Contents.self, from: JSONEncoder().encode(contents)).area == .nordic)
+        contents.translatesNRK = true
+        #expect(try JSONDecoder().decode(BriefStore.Contents.self, from: JSONEncoder().encode(contents)) == contents)
     }
 }
