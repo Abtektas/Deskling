@@ -40,12 +40,14 @@ public struct BriefScreen: Sendable, Equatable {
         /// How old the story was when the brief was made, so that it stays true while the window is open.
         public var age: String?
         public var link: URL?
+        /// Only for a story from another Nordic country, when the user asked for Nordic news.
+        public var country: NewsRegion?
         public var isWarning: Bool { topic == .officialWarnings }
     }
 
     /// Stories under one heading on the page with all of them.
     public struct Group: Sendable, Equatable, Identifiable {
-        public enum Heading: Hashable, Sendable { case onLand, atSea, cancelled, topic(NewsTopic), source(String, address: URL?) }
+        public enum Heading: Hashable, Sendable { case onLand, atSea, cancelled, topic(NewsTopic), source(String, address: URL?), country(NewsRegion) }
         public var id: Heading
         public var stories: [Story]
     }
@@ -62,6 +64,11 @@ public struct BriefScreen: Sendable, Equatable {
     /// Up to four, from different topics where possible.
     public let grid: [Story]
     public let inShort: [Story]
+    /// Up to four from the other Nordic countries. Empty unless the user asked for Nordic news, as are the next two.
+    public let nordic: [Story]
+    /// By source.
+    public let world: [Group]
+    public let worldCount: Int
     /// The most important one on land.
     public let alert: Story?
     public let alerts: [Group]
@@ -81,18 +88,20 @@ public struct BriefScreen: Sendable, Equatable {
     /// Says that the chosen county had no warnings. Nil when there are some, or when a source could not be read.
     public let noAlerts: String?
 
-    public init(_ brief: Brief, language: NewsLanguage) {
-        let overview = BriefOverview(brief)
+    public init(_ brief: Brief, language: NewsLanguage, area: NewsArea = .everywhere) {
+        let overview = BriefOverview(brief, area: area)
         let all = brief.news.enumerated().map { index, line in
             let original = Story.Words(title: line.title, text: line.text)
             let isNeeded = language == .english && line.isNorwegian == true
+            let place = area == .everywhere || line.topic == .officialWarnings ? .norway : line.place
             let translated = isNeeded ? line.english.flatMap { english in english.title.map { Story.Words(title: $0, text: english.text) } } : nil
             return Story(id: index, topic: line.topic, shown: translated ?? original, original: original,
                          translation: translated != nil ? .translated : isNeeded ? .missing : .notNeeded,
                          source: BriefSource.plainLabel(line.source, at: line.address),
                          sources: [BriefSource.shortLabel(line.source, at: line.address)] + (line.others ?? []).map { BriefSource.shortLabel($0.source, at: $0.address) },
                          others: line.others ?? [],
-                         age: line.date.flatMap { Self.age(from: $0, to: brief.date) }, link: line.link)
+                         age: line.date.flatMap { Self.age(from: $0, to: brief.date) }, link: line.link,
+                         country: NewsRegion.neighbours.contains(place) ? place : nil)
         }
         func group(_ heading: Group.Heading, _ lines: [Int]) -> Group? {
             lines.isEmpty ? nil : Group(id: heading, stories: lines.map { all[$0] })
@@ -105,21 +114,29 @@ public struct BriefScreen: Sendable, Equatable {
         lead = overview.lead.map { all[$0] }
         grid = overview.grid.map { all[$0] }
         inShort = overview.inShort.map { all[$0] }
+        nordic = overview.nordic.map { all[$0] }
         alert = overview.alertsOnLand.first.map { all[$0] }
         alerts = [group(.onLand, overview.alertsOnLand), group(.atSea, overview.alertsAtSea), group(.cancelled, overview.alertsCancelled)].compactMap(\.self)
         alertCount = all.count(where: \.isWarning)
         let newest = brief.news.indices.filter { !all[$0].isWarning }
             .sorted { (brief.news[$1].date ?? .distantPast, $0) < (brief.news[$0].date ?? .distantPast, $1) }
-        // By address, so that a source cannot put its stories under the heading of another one.
-        let general = newest.filter { all[$0].topic == nil }
-        let bySource = Dictionary(grouping: general) { brief.news[$0].sourceID }
-        let firsts = bySource.values.compactMap { $0.min() }.sorted()
-        stories = NewsTopic.allCases.compactMap { topic in group(.topic(topic), newest.filter { all[$0].topic == topic }) }
-            + firsts.compactMap { first in
+        /// By address, so that a source cannot put its stories under the heading of another one.
+        func bySource(_ lines: [Int]) -> [Group] {
+            let bySource = Dictionary(grouping: lines) { brief.news[$0].sourceID }
+            return bySource.values.compactMap { $0.min() }.sorted().compactMap { first in
                 let line = brief.news[first]
                 return group(.source(BriefSource.label(line.source, at: line.address), address: line.address), bySource[line.sourceID] ?? [])
             }
-        storyCount = newest.count
+        }
+        let isAbroad = brief.news.map { area != .everywhere && $0.topic != .officialWarnings && $0.place == .world }
+        let abroad = newest.filter { isAbroad[$0] }
+        let atHome = newest.filter { all[$0].country == nil && !isAbroad[$0] }
+        stories = NewsTopic.allCases.compactMap { topic in group(.topic(topic), atHome.filter { all[$0].topic == topic }) }
+            + bySource(atHome.filter { all[$0].topic == nil })
+            + NewsRegion.neighbours.compactMap { region in group(.country(region), newest.filter { all[$0].country == region }) }
+        world = bySource(abroad)
+        worldCount = abroad.count
+        storyCount = newest.count - abroad.count
         hasTranslations = all.contains { $0.translation == .translated }
         let failures = BriefSource.warnings.map(\.failure)
         alertProblems = brief.problems.filter(failures.contains)

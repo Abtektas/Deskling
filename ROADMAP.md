@@ -1,10 +1,10 @@
 # Roadmap
 
-What Deskling can do, what is wrong or missing, and what comes next. This page describes version 0.2.0, an early version meant for trying out. There are no dates, because none are planned.
+What Deskling can do, what is wrong or missing, and what comes next. This page describes version 0.2.0, an early version meant for trying out, and what was added after it. There are no dates, because none are planned.
 
 ## What is there
 
-Tested on one M4 Mac with macOS 27.3, by hand and with 136 unit tests:
+Tested on one M4 Mac with macOS 27.3, by hand and with 147 unit tests:
 
 - Chat with Apple's on-device model, with saved conversations and 12 ready-made prompts
 - Five tools on the Mac: open an app, find files, open or show a file, read the system status, create a reminder. Opening a file and creating a reminder wait for your click.
@@ -13,6 +13,7 @@ Tested on one M4 Mac with macOS 27.3, by hand and with 136 unit tests:
 - A window that keeps its size and place after it is closed, after the app is quit and after a new version is installed
 - Opening at login: after a real restart the app opened by itself, and the brief it had missed was ready 12 seconds later.
 - Norwegian news translated to English on the Mac
+- After 0.2.0: twelve more ready-made sources, six of them in English, and a choice of Nordic news with Norway first
 - An app icon
 
 ## What comes next
@@ -41,7 +42,17 @@ In this order. Step 3 has been started.
 
 - Translations can be wrong. Read against the Norwegian, 56 of 70 real items were right in English. In Turkish 43 were, so Turkish is not offered. Typical mistakes are wordplay, compound words and headlines without context.
 - News can be under the wrong topic. On 250 headlines that the word rules had not been tuned on, they put 25 in a topic, and 21 of those were right. One rule changed after that count.
-- The same story can appear more than once.
+- The same story can appear more than once in the lists. The first screen leaves out a story whose title shares two words with one that is already there, or that a third title links to it. Two reports with quite different titles can still both be shown.
+- With Nordic news chosen, the country of a story can be wrong. The rules were checked on real stories, sorted by hand by an AI model before the rules ran:
+
+  | Stories | World news that stayed with Norway | Norwegian or Nordic news put with the world |
+  |---|---|---|
+  | 100, used to make the rules | 5 of 38 | 0 of 56 |
+  | 207 others | 3 of 18 | 3 of 159 |
+  | 120 others, not seen before | 6 of 29 | 2 of 78 |
+
+  The rest was unclear or concerned both. World stories that stay mostly name no country, such as those about films or people. The rules know Norwegian and English names, and a feed in another language is judged by the end of its address.
+- Danish news is not offered. macOS can translate it, but of 20 real items from DR only 12 were right in English.
 - With a county chosen, Varsom's warnings are filtered by words. One that names only a town or valley in another county is still shown, and one that names a neighbouring county but reaches yours is not.
 
 **Chat and tools**
@@ -63,12 +74,14 @@ Besides steps 1 to 4 above:
 - Opening the ready-made prompts from the menu next to the message field
 - The new page of the brief in the real window: clicks, keyboard and VoiceOver. So far it was only drawn off-screen, light and dark, wide and narrow.
 - The setting for the county of the official warnings, clicked by hand
+- The setting "News about", the "Nordic" section and the page with other world news in the real window. They were drawn off-screen with real news.
+- Nordic news on a normal weekday with every source. The news was from Christmas week, and three large sources were missing from the one weekday that was tried.
 - The look of the app icon in Finder and the Dock
 - The rule that a long confirmation must be read to its end before you can allow it has no automatic test
 
 ## Security
 
-A light review is done. All of the app's code was read once, by an AI model, including the last fixes of 0.1.1. The changes in 0.2.0 had only a short review by the AI model that wrote them, which led to four small fixes. Together with a full scan that did not finish, it found 13 problems, 1 of medium and 12 of low severity. All have a fix. Of one, the short time between checking and opening a file, a small part remains, as listed under the known problems.
+A light review is done. All of the app's code was read once, by an AI model, including the last fixes of 0.1.1. The changes in 0.2.0 had only a short review by the AI model that wrote them, which led to four small fixes. The changes after 0.2.0 had the same kind of short review. Together with a full scan that did not finish, it found 13 problems, 1 of medium and 12 of low severity. All have a fix. Of one, the short time between checking and opening a file, a small part remains, as listed under the known problems.
 
 This is not a full scan. Still to do:
 

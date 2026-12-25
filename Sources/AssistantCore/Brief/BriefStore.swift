@@ -13,6 +13,8 @@ public struct BriefStore: Sendable {
         public var language: NewsLanguage?
         /// Where official warnings are wanted. Nil for the whole country.
         public var county: County?
+        /// Nil for everywhere.
+        public var area: NewsArea?
         public init() {}
 
         public var chosenSources: [BriefSource] {

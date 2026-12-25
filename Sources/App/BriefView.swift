@@ -8,7 +8,7 @@ struct BriefView: View {
     @State private var path: [BriefPart] = []
 
     var body: some View {
-        let screen = runner.contents.latest.map { BriefScreen($0, language: runner.language) }
+        let screen = runner.contents.latest.map { BriefScreen($0, language: runner.language, area: runner.area) }
         NavigationStack(path: $path) {
             Group {
                 if let screen {
@@ -117,6 +117,17 @@ struct BriefSettingsView: View {
                     Text("When this is on, the app connects to the news sources you chose, and sometimes to their article pages. Your events and reminders stay on this Mac. If the app is closed or the Mac is off at that time, the brief is made once when the app opens later that day.")
                         .foregroundStyle(.secondary)
                 }
+                Section {
+                    Picker("News about", selection: Binding { runner.area } set: { runner.setArea($0) }) {
+                        Text("Everywhere").tag(NewsArea.everywhere)
+                        Text("The Nordic countries, Norway first").tag(NewsArea.nordic)
+                    }
+                } footer: {
+                    if runner.area == .nordic {
+                        Text("Other world news gets a page of its own, linked at the foot of the brief. Simple rules choose the country of a story, by its source, its section and the places it names, and they can be wrong.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 if !runner.contents.chosen.isDisjoint(with: BriefSource.inNorwegian.map(\.url)) {
                     Section {
                         Picker("Show Norwegian news in", selection: Binding { runner.language } set: { runner.setLanguage($0) }) {
@@ -164,6 +175,8 @@ struct BriefSettingsView: View {
                 }
                 Section("International") { ForEach(BriefSource.international, content: row) }
                 Section("Norwegian") { ForEach(BriefSource.norwegian, content: row) }
+                Section("Norway and the North, in English") { ForEach(BriefSource.englishAboutTheNorth, content: row) }
+                Section("Other Nordic countries, in English") { ForEach(BriefSource.nordic, content: row) }
                 Section {
                     ForEach(BriefSource.warnings, content: row)
                     if !runner.contents.chosen.isDisjoint(with: BriefSource.warnings.map(\.url)) {

@@ -5,6 +5,7 @@ import Foundation
 public struct BriefOverview: Sendable, Equatable {
     static let gridSize = 4
     static let shortSize = 3
+    static let nordicSize = 4
 
     private(set) var alertsOnLand: [Int] = []
     private(set) var alertsAtSea: [Int] = []
@@ -12,11 +13,13 @@ public struct BriefOverview: Sendable, Equatable {
     private(set) var lead: Int?
     private(set) var grid: [Int] = []
     private(set) var inShort: [Int] = []
+    /// One story from each of the other Nordic countries where possible. Only with `NewsArea.nordic`, when the rest is from Norway.
+    private(set) var nordic: [Int] = []
 
     /// In the order in which the user sees them.
-    public var shown: [Int] { Array(alertsOnLand.prefix(1)) + (lead.map { [$0] } ?? []) + grid + inShort }
+    public var shown: [Int] { Array(alertsOnLand.prefix(1)) + (lead.map { [$0] } ?? []) + grid + nordic + inShort }
 
-    public init(_ brief: Brief) {
+    public init(_ brief: Brief, area: NewsArea = .everywhere) {
         let lines = brief.news
         for index in lines.indices where lines[index].topic == .officialWarnings {
             if OfficialWarning.isCancelled(lines[index].title) { alertsCancelled.append(index) }
@@ -26,13 +29,19 @@ public struct BriefOverview: Sendable, Equatable {
 
         func hasText(_ index: Int) -> Bool { lines[index].text?.isEmpty == false }
         func sources(_ index: Int) -> Int { 1 + (lines[index].others ?? []).count }
-        let newest = lines.indices.filter { lines[$0].topic != .officialWarnings }
+        let places = area == .everywhere ? [:] : Dictionary(uniqueKeysWithValues: lines.indices.map { ($0, lines[$0].place) })
+        let all = lines.indices.filter { lines[$0].topic != .officialWarnings }
             .sorted { (lines[$1].date ?? .distantPast, $0) < (lines[$0].date ?? .distantPast, $1) }
-        let words = Dictionary(uniqueKeysWithValues: newest.map { ($0, SameStory.words(lines[$0].title)) })
+        let newest = area == .everywhere ? all : all.filter { places[$0] == .norway }
+        let words = Dictionary(uniqueKeysWithValues: all.map { ($0, SameStory.words(lines[$0].title)) })
         var used: [Int] = []
-        /// Two shared words are enough here, because every story is still on the page with all of them.
+        func shared(_ one: Int, _ other: Int) -> Int { words[one, default: []].intersection(words[other, default: []]).count }
+        /// Two shared words are enough here, because every story is still on the page with all of them. Two titles without
+        /// a shared word can be about one event too, which shows when a third one is like both.
         func isNew(_ index: Int) -> Bool {
-            used.allSatisfy { $0 != index && words[$0, default: []].intersection(words[index, default: []]).count < 2 }
+            guard used.allSatisfy({ $0 != index && shared($0, index) < 2 }) else { return false }
+            let alike = all.filter { shared($0, index) >= 2 }
+            return used.allSatisfy { one in !alike.contains { shared($0, one) >= 2 && max(shared($0, one), shared($0, index)) >= 3 } }
         }
         func take(_ candidates: [Int]) -> Int? {
             guard let index = candidates.first(where: isNew) else { return nil }
@@ -64,6 +73,20 @@ public struct BriefOverview: Sendable, Equatable {
             let from = Set(inShort.map { lines[$0].sourceID })
             guard let index = take(general.filter { !from.contains(lines[$0].sourceID) } + general + newest) else { break }
             inShort.append(index)
+        }
+
+        guard area == .nordic else { return }
+        // Last, so that an event that is on the page already is not taken again.
+        let countries = NewsRegion.neighbours.map { region in
+            let here = all.filter { places[$0] == region }
+            // The country's own source writes for readers abroad, and in English.
+            let own = here.filter { lines[$0].address.map { BriefSource.aboutOneCountry[$0] != nil } ?? false }
+            return (own + here.filter { !own.contains($0) }).filter(hasText) + here.filter { !hasText($0) }
+        }
+        while nordic.count < Self.nordicSize {
+            let before = nordic.count
+            for column in countries where nordic.count < Self.nordicSize { if let index = take(column) { nordic.append(index) } }
+            if nordic.count == before { break }
         }
     }
 }

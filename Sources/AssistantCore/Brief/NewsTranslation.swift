@@ -111,6 +111,8 @@ public struct NewsTranslator: Sendable {
     /// Compares the numbers, which matter most and can be checked. It can't notice other mistakes.
     static func isPlausible(_ translation: String, for original: String) -> Bool {
         if original.isEmpty { return true }
+        // A Norwegian mil is 10 km, and "3 mil" became "3 miles".
+        if original.contains(#/(?i)\bmil\b/#), translation.contains(#/(?i)\bmiles?\b/#) { return false }
         guard !translation.isEmpty, translation.unicodeScalars.count < 3 * original.unicodeScalars.count + 40 else { return false }
         // 300.000 and 3,8 in Norwegian are 300,000 and 3.8 in English.
         func numbers(_ text: String) -> [String] {

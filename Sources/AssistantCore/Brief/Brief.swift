@@ -29,6 +29,11 @@ public struct NewsLine: Codable, Sendable, Equatable {
     /// True when a translation into English makes sense.
     public var isNorwegian: Bool?
     public var english: TranslatedText?
+    /// Nil in a brief saved by an earlier version, and for official warnings.
+    public var region: NewsRegion?
+
+    /// Without the publisher's section for a brief of an earlier version, which did not keep it.
+    var place: NewsRegion { region ?? .of(title: title, text: text, link: link, source: address) }
 
     var sourceID: String { address?.absoluteString ?? source }
 }
@@ -235,6 +240,7 @@ public struct BriefMaker: Sendable {
                 line.topic = isWarning ? .officialWarnings : NewsTopic.of(title: item.title)
                 line.date = item.date
                 line.isNorwegian = BriefSource.inNorwegian.contains(source) && !isEnglish(source)
+                if !isWarning { line.region = .of(title: item.title, text: item.text, categories: item.categories, link: item.link, source: source.url) }
                 brief.news.append(line)
             }
         }

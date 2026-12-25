@@ -142,6 +142,13 @@ struct BriefPage: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
+                // Otherwise this link is under "In short".
+                if screen.inShort.isEmpty, screen.storyCount > 0 {
+                    PageLink(title: "All \(screen.storyCount) stories") { open(.stories(at: nil)) }.padding(.top, 28)
+                }
+                if screen.worldCount > 0 {
+                    PageLink(title: "Other world news (\(screen.worldCount))") { open(.world) }.padding(.top, 28)
+                }
                 if !footnotes.isEmpty {
                     Text(verbatim: footnotes.joined(separator: " ")).type(12, 16, .regular, .default, Paper.tertiary).padding(.top, 28)
                 }
@@ -219,7 +226,7 @@ struct BriefPage: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             } else if screen.storyCount == 0 {
-                Text("No news in this brief.").type(18, 26, .regular, .serif, Paper.secondary)
+                Text(screen.worldCount == 0 ? "No news in this brief." : "No Norwegian or Nordic news in this brief.").type(18, 26, .regular, .serif, Paper.secondary)
             }
             if !screen.grid.isEmpty { SectionHeading(title: Text("More news"), symbol: "newspaper") }
             if isNarrow {
@@ -242,6 +249,28 @@ struct BriefPage: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if !screen.nordic.isEmpty { nordic(isNarrow: isNarrow) }
+        }
+    }
+
+    /// Short stories from the neighbours. The country says where each one is from.
+    @ViewBuilder private func nordic(isNarrow: Bool) -> some View {
+        SectionHeading(title: Text("Nordic"), symbol: "globe.europe.africa", hasLine: screen.lead != nil, space: screen.lead != nil ? 32 : 16)
+        let columns = isNarrow ? 1 : 2
+        ForEach(Array(stride(from: 0, to: screen.nordic.count, by: columns)), id: \.self) { first in
+            if first > 0 { Hairline().padding(.vertical, 12) }
+            HStack(alignment: .top, spacing: 44) {
+                ForEach(screen.nordic[first..<min(first + columns, screen.nordic.count)]) { story in
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let country = story.country {
+                            PillButton(title: Text(verbatim: country.name), ink: .plain) { open(.stories(at: .country(country))) }
+                                .accessibilityHint("Shows all stories from this country")
+                        }
+                        StoryButton(story: story, size: .short)
+                    }
+                    .readTogether()
+                }
+            }
         }
     }
 
@@ -249,7 +278,7 @@ struct BriefPage: View {
     private func story(_ story: BriefScreen.Story, _ size: StoryButton.Size) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             if let topic = story.topic {
-                PillButton(title: Text(topic.title), ink: topic.ink) { open(.stories(at: topic)) }
+                PillButton(title: Text(topic.title), ink: topic.ink) { open(.stories(at: .topic(topic))) }
                     .accessibilityHint("Shows all stories about this")
             } else {
                 Pill(title: story.label, ink: .plain)
@@ -352,22 +381,37 @@ private struct AlertsLeftOut: View {
 /// A page behind the front page.
 enum BriefPart: Hashable {
     case alerts
-    /// Opens at a topic when there is one.
-    case stories(at: NewsTopic?)
+    /// Opens at a topic or a country when there is one.
+    case stories(at: BriefScreen.Group.Heading?)
+    case world
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .alerts: "All alerts"
+        case .stories: "All stories"
+        case .world: "Other world news"
+        }
+    }
 }
 
 /// All alerts or all stories, in one column.
 struct BriefPartPage: View {
     let part: BriefPart
     let screen: BriefScreen
-    private var groups: [BriefScreen.Group] { part == .alerts ? screen.alerts : screen.stories }
+    private var groups: [BriefScreen.Group] {
+        switch part {
+        case .alerts: screen.alerts
+        case .stories: screen.stories
+        case .world: screen.world
+        }
+    }
 
     var body: some View {
         ScrollViewReader { page in
             PaperPage {
                 // Not lazy, because the way to a topic would be a guess while the stories before it have no height yet.
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(part == .alerts ? "All alerts" : "All stories").type(34, 40, .semibold, .serif).accessibilityAddTraits(.isHeader).padding(.top, 14).padding(.bottom, 14)
+                    Text(part.title).type(34, 40, .semibold, .serif).accessibilityAddTraits(.isHeader).padding(.top, 14).padding(.bottom, 14)
                     if part != .alerts && groups.count > 1 {
                         Lines {
                             ForEach(groups) { group in
@@ -395,7 +439,7 @@ struct BriefPartPage: View {
                 .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: .infinity)
             }
             .onAppear {
-                if case .stories(let topic?) = part { page.scrollTo(BriefScreen.Group.Heading.topic(topic), anchor: .top) }
+                if case .stories(let heading?) = part { page.scrollTo(heading, anchor: .top) }
             }
         }
     }
@@ -672,6 +716,7 @@ private extension BriefScreen.Group.Heading {
         case .cancelled: Text("Cancelled")
         case .topic(let topic): Text(topic.title)
         case .source(let name, _): Text(verbatim: name)
+        case .country(let country): Text(verbatim: country.name)
         }
     }
 }
@@ -687,12 +732,12 @@ private extension BriefScreen.Group.Heading {
         switch self {
         case .onLand, .atSea: .warning
         case .topic(let topic): topic.ink
-        case .cancelled, .source: .plain
+        case .cancelled, .source, .country: .plain
         }
     }
     var color: Color {
         switch self {
-        case .cancelled, .source: Paper.text
+        case .cancelled, .source, .country: Paper.text
         default: ink.color
         }
     }

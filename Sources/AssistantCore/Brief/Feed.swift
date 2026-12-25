@@ -22,11 +22,35 @@ public struct BriefSource: Codable, Sendable, Equatable, Identifiable {
     ]
     public static let norwegian = [
         BriefSource("Aftenposten", "https://www.aftenposten.no/rss"),
+        BriefSource("Dagsavisen", "https://www.dagsavisen.no/?lab_viewport=rss"),
         BriefSource("E24", "https://e24.no/rss"),
+        BriefSource("forskning.no (science)", "https://www.forskning.no/?lab_viewport=rss"),
+        BriefSource("FriFagbevegelse (working life)", "https://www.frifagbevegelse.no/?lab_viewport=rss"),
+        BriefSource("Khrono (universities)", "https://www.khrono.no/?lab_viewport=rss"),
         BriefSource("NRK", "https://www.nrk.no/toppsaker.rss"),
+        nrkOslo, nrkAkershus,
         BriefSource("TV 2", "https://www.tv2.no/rss/nyheter"),
         BriefSource("VG", "https://www.vg.no/rss/feed"),
     ]
+    private static let nrkOslo = BriefSource("NRK Oslo", "https://www.nrk.no/oslo.rss")
+    private static let nrkAkershus = BriefSource("NRK Akershus", "https://www.nrk.no/akershus.rss")
+    /// In English, about Norway and the North.
+    public static let englishAboutTheNorth = [
+        BriefSource("High North News", "https://en.highnorthnews.com/?lab_viewport=rss"),
+        BriefSource("Science Norway", "https://www.sciencenorway.no/?lab_viewport=rss"),
+        BriefSource("The Barents Observer", "https://www.thebarentsobserver.com/?lab_viewport=rss"),
+    ]
+    private static let radioSweden = BriefSource("Radio Sweden", "https://api.sr.se/api/rss/program/2054")
+    private static let ruvEnglish = BriefSource("RÚV English (Iceland)", "https://www.ruv.is/rss/english")
+    private static let yleNews = BriefSource("Yle News (Finland)", "https://yle.fi/rss/news")
+    /// The other Nordic countries, in English. Danish news was tried with a translation, but only 12 of 20 real items of DR were right.
+    public static let nordic = [radioSweden, ruvEnglish, yleNews]
+    /// Whatever such a source writes is about its own country or region.
+    static let aboutOneCountry: [URL: NewsRegion] = Dictionary(uniqueKeysWithValues:
+        [(radioSweden, .sweden), (ruvEnglish, .iceland), (yleNews, .finland), (nrkOslo, .norway), (nrkAkershus, .norway)].map { ($0.url, $1) }
+            + publicServices.map { ($0.url, .norway) })
+    static var aboutNorway: [BriefSource] { inNorwegian + englishAboutTheNorth }
+
     /// Holds only warnings that are in force or coming, so none of them is too old to show.
     static let metWarnings = BriefSource("MET Norway (weather warnings)", "https://api.met.no/weatherapi/metalerts/2.0/current.rss")
     /// What is asked for. The source itself keeps its address, by which it is known in saved settings and briefs.
@@ -52,7 +76,7 @@ public struct BriefSource: Codable, Sendable, Equatable, Identifiable {
         BriefSource("Statens vegvesen (roads)", "https://www.vegvesen.no/om-oss/presse/aktuelt/rss/"),
     ]
     public static let inNorwegian = norwegian + warnings + publicServices
-    public static let known = international + norwegian + warnings + publicServices
+    public static let known = international + norwegian + englishAboutTheNorth + nordic + warnings + publicServices
 
     /// Checks an address that the user typed, by reading the feed once.
     public static func adding(_ address: String, load: @escaping BriefMaker.Load) async throws -> BriefSource {
@@ -115,12 +139,15 @@ public struct FeedItem: Sendable, Equatable {
     public var text: String
     public var link: URL?
     public var date: Date?
+    /// The publisher's own sections or subjects.
+    public var categories: [String]
 
-    public init(title: String, text: String, link: URL? = nil, date: Date? = nil) {
+    public init(title: String, text: String, link: URL? = nil, date: Date? = nil, categories: [String] = []) {
         self.title = title
         self.text = text
         self.link = link
         self.date = date
+        self.categories = categories
     }
 }
 
@@ -212,6 +239,9 @@ public enum FeedParser {
             if itemDepth == nil, name == "item" || name == "entry" {
                 itemDepth = path.count
                 fields = [:]
+            } else if name == "category", path.count - 1 == itemDepth {
+                // RSS has the name inside, Atom in an attribute. Each one is a line.
+                fields["category", default: Field()].add("\n" + (attributes["term"] ?? ""))
             } else if name == "link", path.count - 1 == itemDepth, let address = attributes["href"],
                       attributes["rel"] ?? "alternate" == "alternate" {
                 fields["link"] = Field()
@@ -240,8 +270,9 @@ public enum FeedParser {
             guard !title.isEmpty else { return }
             let link = (fields["link"]?.text.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { URL(string: $0) }
             let date = ["pubDate", "published", "updated", "dc:date"].lazy.compactMap { self.fields[$0]?.text }.compactMap(WebText.date).first
+            let categories = (fields["category"]?.text ?? "").split(whereSeparator: \.isNewline).map { WebText.plain(String($0)) }
             items.append(FeedItem(title: title.limited(to: maxTitle), text: body,
-                                  link: link.flatMap { WebLoader.isPlain($0) ? $0 : nil }, date: date))
+                                  link: link.flatMap { WebLoader.isPlain($0) ? $0 : nil }, date: date, categories: categories.filter { !$0.isEmpty }))
             if items.count == limit {
                 isFull = true
                 parser.abortParsing()

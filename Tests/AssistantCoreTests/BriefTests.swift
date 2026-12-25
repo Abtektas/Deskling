@@ -283,7 +283,7 @@ private final class FakeWeb: URLProtocol {
 
     /// A source with such a name can have been saved by an earlier version.
     @Test func sourcesWithTheSameNameStayApart() async throws {
-        let real = BriefSource.norwegian[2], other = BriefSource(name: real.name, url: URL(string: "https://feed.example/rss")!)
+        let real = BriefSource.norwegian.first { $0.name == "NRK" }!, other = BriefSource(name: real.name, url: URL(string: "https://feed.example/rss")!)
         let brief = try await BriefMaker(sources: [real, other], load: { url, _ in rss(item(url == real.url ? "Ekte sak" : "Annen sak")) }).make()
         let screen = BriefScreen(brief, language: .original)
         #expect(screen.stories.map(\.id) == [.source("NRK", address: real.url), .source("NRK (feed.example)", address: other.url)])
@@ -942,6 +942,7 @@ private final class FakeWeb: URLProtocol {
         ("Inflasjon på 3,8 prosent", "Inflation of 3.8 percent", true), ("Inflasjon på 3,8 prosent", "Inflation of 38,000 percent", false),
         ("Tolv drept", "Ten killed", false), ("Tolv drept", "12 killed", true), ("Slo gjennom på 60-tallet", "Famous in the 1960s", true),
         ("Møtes 29. desember", "Meet on December 29th", true), ("Møtes i desember", "Meet on December 29", false),
+        ("Fant det 3 mil unna", "Found it 3 miles away", false), ("Fant det 3 mil unna", "Found it 3 mil away", true),
         ("Uten tall", "", false), ("Kort", String(repeating: "long ", count: 40), false), ("", "", true),
     ])
     func numbersHaveToMatch(_ original: String, _ translation: String, _ isGood: Bool) {
@@ -1074,5 +1075,129 @@ private final class FakeWeb: URLProtocol {
         #expect(contents.county == nil && contents.schedule.isOn)
         contents.county = .oslo
         #expect(try JSONDecoder().decode(BriefStore.Contents.self, from: JSONEncoder().encode(contents)) == contents)
+    }
+}
+
+@Suite struct NewsRegionTests {
+    private static let nrk = "https://www.nrk.no/toppsaker.rss"
+
+    private func region(_ title: String, _ text: String? = nil, _ categories: [String] = [], link: String? = nil, source: String = nrk) -> NewsRegion {
+        .of(title: title, text: text, categories: categories, link: link.flatMap { URL(string: $0) }, source: URL(string: source))
+    }
+
+    @Test(arguments: [
+        ("Brann i Bergen", .norway), ("Oslos nye tunnel", .norway), ("Statsministeren i Stockholm", .sweden), ("Svensk avis kjøpt opp", .sweden),
+        ("Streik i København", .denmark), ("Finlands president om missilet", .finland), ("Vulkanutbrudd på Island", .iceland),
+        ("Stort jordskjelv i Japan", .world), ("Trump truer igjen", .world),
+        // Two countries: Norway wins, then the neighbour named first, then the world.
+        ("Norge og Japan signerer avtale", .norway), ("Danmark og Sverige enige", .denmark), ("Sverige og Danmark enige", .sweden), ("Russland advarer Finland", .finland),
+        // No place at all stays with the publisher, and a word inside another one is not a place.
+        ("Slik lager du julemiddagen", .norway), ("Sverigesen vant", .norway),
+        // Also a part of Oslo.
+        ("Restaurant på Grønland stengt", .norway),
+    ] as [(String, NewsRegion)])
+    func namesDecide(_ title: String, _ expected: NewsRegion) {
+        #expect(region(title) == expected)
+    }
+
+    @Test func theSectionComesBeforeForeignNames() {
+        #expect(region("Trump-tilhenger dømt", nil, ["Innenriks"]) == .norway)
+        #expect(region("Trump-tilhenger dømt", link: "https://www.vg.no/nyheter/innenriks/i/a/b") == .norway)
+        #expect(region("Ny regjering på plass", nil, ["Utenriks"]) == .world)
+        #expect(region("Ny regjering på plass", link: "https://www.aftenposten.no/verden/i/a/b") == .world)
+        // A Norwegian or Nordic name still counts in the foreign section.
+        #expect(region("Nordmann funnet", nil, ["Utenriks"]) == .norway)
+        #expect(region("Valg på Grønland", nil, ["Utenriks"]) == .greenland)
+    }
+
+    @Test func aSourceAboutOneCountryAlwaysHasThatCountry() {
+        for (source, country) in BriefSource.aboutOneCountry { #expect(region("Trump in Norway", source: source.absoluteString) == country) }
+        #expect(BriefSource.nordic.allSatisfy { NewsRegion.neighbours.contains(BriefSource.aboutOneCountry[$0.url] ?? .world) })
+    }
+
+    @Test func anAddedFeedIsJudgedByItsAddress() {
+        for (end, country) in [("no", NewsRegion.norway), ("se", .sweden), ("dk", .denmark), ("fi", .finland), ("is", .iceland), ("gl", .greenland), ("fo", .faroeIslands), ("com", .world)] {
+            #expect(region("Nothing named", source: "https://feed.example.\(end)/rss") == country)
+        }
+        #expect(region("An island in the sun", source: "https://feed.example.com/rss") == .world)
+        #expect(region("Fire in Oslo", source: "https://feed.example.com/rss") == .norway)
+    }
+
+    @Test func readsTheCategoriesOfBothFormats() throws {
+        let feed = try FeedParser.feed(in: rss("<item><title>A</title><category>Innenriks</category><category><![CDATA[Oslo & omegn]]></category></item>"), limit: 5)
+        let found = feed.items.first?.categories ?? []
+        #expect(found == ["Innenriks", "Oslo & omegn"], "\(found)")
+        let atom = try FeedParser.feed(in: Data(#"<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>A</title><category term="Utenriks"/></entry></feed>"#.utf8), limit: 5)
+        #expect(atom.items.first?.categories == ["Utenriks"])
+    }
+}
+
+@Suite struct NordicScreenTests {
+    private func brief(_ lines: [(String, NewsRegion?, NewsTopic?)]) -> Brief {
+        var brief = Brief(date: .now)
+        brief.news = lines.enumerated().map { index, entry in
+            var line = NewsLine(title: entry.0, text: "Tekst", source: "S\(index % 3)", link: nil, topic: entry.2)
+            line.date = .now - Double(index + 1) * 60
+            line.region = entry.1
+            return line
+        }
+        return brief
+    }
+
+    @Test func norwayIsInFrontAndNothingIsLost() {
+        let regions: [NewsRegion] = [.world, .sweden, .norway, .sweden, .finland, .world, .denmark, .norway, .iceland, .greenland]
+        let all = brief((0..<60).map { ("Sak\($0) ord\($0)abc", regions[$0 % 10], $0 % 4 == 0 ? .health : nil) } + [("Gale Force, A5", nil, .officialWarnings)])
+        let screen = BriefScreen(all, language: .original, area: .nordic)
+        let front = [screen.lead].compactMap(\.self) + screen.grid + screen.inShort
+        #expect(!front.isEmpty && front.allSatisfy { all.news[$0.id].region == .norway && $0.country == nil })
+        #expect(screen.nordic.map(\.country) == [.sweden, .denmark, .finland, .iceland])
+        #expect(screen.worldCount == 12 && screen.storyCount == 48 && screen.alertCount == 1)
+        #expect(screen.world.flatMap(\.stories).allSatisfy { all.news[$0.id].region == .world })
+        #expect((screen.alerts + screen.stories + screen.world).flatMap(\.stories).map(\.id).sorted() == Array(all.news.indices))
+        // The neighbours come after the Norwegian topics and sources.
+        #expect(screen.stories.suffix(5).map(\.id) == [.sweden, .denmark, .finland, .iceland, .greenland].map { .country($0) })
+        let everywhere = BriefScreen(all, language: .original)
+        #expect(everywhere.nordic.isEmpty && everywhere.world.isEmpty && everywhere.worldCount == 0 && everywhere.storyCount == 60)
+    }
+
+    @Test func oneCountryCanFillTheSectionAndItCanBeEmpty() {
+        let swedish = BriefScreen(brief((0..<6).map { ("Sak\($0) ord\($0)abc", .sweden, nil) }), language: .original, area: .nordic)
+        #expect(swedish.nordic.count == 4 && swedish.lead == nil && swedish.storyCount == 6)
+        let none = BriefScreen(brief([("Brann i Bergen", .norway, nil), ("Valg i Japan", .world, nil)]), language: .original, area: .nordic)
+        #expect(none.nordic.isEmpty && none.lead != nil && none.worldCount == 1)
+        let onlyWorld = BriefScreen(brief([("Valg i Japan", .world, nil)]), language: .original, area: .nordic)
+        #expect(onlyWorld.storyCount == 0 && onlyWorld.worldCount == 1 && onlyWorld.world.flatMap(\.stories).count == 1)
+    }
+
+    @Test func oneEventIsNotShownForTwoCountries() {
+        let all = brief([("Missil skutt ned nær Kotka", .norway, nil), ("Missil funnet ved Kotka", .finland, nil), ("Ny bro åpnet", .finland, nil)])
+        #expect(BriefScreen(all, language: .original, area: .nordic).nordic.map(\.id) == [2])
+    }
+
+    /// No shared word in the first two titles, but the third has words of both.
+    @Test func aThirdTitleShowsThatTwoAreAboutOneEvent() {
+        let all = brief([("Pasientdata lekket fra Helsenorge", .norway, nil), ("Hackere angrep leverandør natt", .norway, nil),
+                         ("Hackere angrep leverandør: Pasientdata fra Helsenorge", .norway, nil), ("Ny bro åpnet", .norway, nil)])
+        let shown = BriefOverview(all).shown
+        #expect(shown.count == 2 && shown.contains(3))
+    }
+
+    @Test func theMakerSetsTheRegionButNotForWarnings() async throws {
+        let news = BriefSource.norwegian.first { $0.name == "NRK" }!, warnings = BriefSource.warnings[0]
+        let made = try await BriefMaker(sources: [news, warnings], load: { url, _ in rss(item(url == news.url ? "Valg i Japan" : "Snow, yellow level, East")) }).make()
+        #expect(made.news.first { $0.topic != .officialWarnings }?.region == .world)
+        #expect(made.news.filter { $0.topic == .officialWarnings }.allSatisfy { $0.region == nil })
+    }
+
+    @Test func anOldBriefAndOldSettingsStillWork() throws {
+        var old = brief([("Valg i Japan", nil, nil), ("Brann i Bergen", nil, nil)])
+        for index in old.news.indices { old.news[index].address = URL(string: "https://www.nrk.no/toppsaker.rss") }
+        let screen = BriefScreen(old, language: .original, area: .nordic)
+        #expect(screen.worldCount == 1 && screen.lead?.id == 1)
+        let saved = #"{"schedule":{"isOn":true,"hour":7,"minute":30},"chosen":[],"added":[],"language":"english"}"#
+        var contents = try JSONDecoder().decode(BriefStore.Contents.self, from: Data(saved.utf8))
+        #expect(contents.area == nil)
+        contents.area = .nordic
+        #expect(try JSONDecoder().decode(BriefStore.Contents.self, from: JSONEncoder().encode(contents)).area == .nordic)
     }
 }

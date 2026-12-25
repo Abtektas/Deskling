@@ -93,6 +93,15 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
         save()
     }
 
+    var area: NewsArea { contents.area ?? .everywhere }
+
+    /// Also changes the brief that is shown: every story keeps its place.
+    func setArea(_ area: NewsArea) {
+        contents.area = area
+        save()
+        translateTheRest()
+    }
+
     /// The day is not saved, so it is read again each time the brief is shown.
     func readDay() async {
         guard var brief = contents.latest else { return }
@@ -107,7 +116,7 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
         guard language == .english, let brief = contents.latest else { return }
         translation = Task {
             // What stays Norwegian is still marked as not translated, so a failure here needs no message of its own.
-            for part in NewsTranslator.parts(of: brief, lines: BriefOverview(brief).shown + brief.news.indices) {
+            for part in NewsTranslator.parts(of: brief, lines: BriefOverview(brief, area: area).shown + brief.news.indices) {
                 guard let texts = try? await NewsTranslator().translate(part.map { brief.news[$0] }),
                       !Task.isCancelled, contents.latest?.date == brief.date else { return }
                 for (line, text) in zip(part, texts) { contents.latest?.news[line].english = text }
@@ -172,7 +181,7 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
         }
         if language == .english {
             // Only the first screen, so that the brief does not have to wait for everything.
-            for part in NewsTranslator.parts(of: brief, lines: BriefOverview(brief).shown) {
+            for part in NewsTranslator.parts(of: brief, lines: BriefOverview(brief, area: area).shown) {
                 guard let texts = try? await NewsTranslator().translate(part.map { brief.news[$0] }) else { break }
                 for (line, text) in zip(part, texts) { brief.news[line].english = text }
             }
