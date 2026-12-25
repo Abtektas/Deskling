@@ -1,6 +1,6 @@
 # Roadmap
 
-What Deskling can do, what is wrong or missing, and what comes next. This page describes version 0.1.1, an early version meant for trying out. There are no dates, because none are planned.
+What Deskling can do, what is wrong or missing, and what comes next. This page describes version 0.2.0, an early version meant for trying out. There are no dates, because none are planned.
 
 ## What is there
 
@@ -9,11 +9,11 @@ Tested on one M4 Mac with macOS 27.3, by hand and with 136 unit tests:
 - Chat with Apple's on-device model, with saved conversations and 12 ready-made prompts
 - Five tools on the Mac: open an app, find files, open or show a file, read the system status, create a reminder. Opening a file and creating a reminder wait for your click.
 - Morning Brief: a daily front page with events, reminders, official warnings and news from the sources you choose. It is made at its set time, or later the same day when the app was closed at that time.
+- In the brief: official warnings for one county or all of Norway, a colour for each kind of content, the day in one line, a way to jump to a topic, and reminders from today and the last 7 days, with older ones counted
+- A window that keeps its size and place after it is closed, after the app is quit and after a new version is installed
 - Opening at login: after a real restart the app opened by itself, and the brief it had missed was ready 12 seconds later.
 - Norwegian news translated to English on the Mac
 - An app icon
-
-After 0.1.1, not in a release yet: official warnings for one county instead of the whole country, colours and clearer sections in the brief, a way to jump to a topic, and reminders only from today and the last 7 days instead of every one that was never done. The window keeps its last size and place: macOS put it back at launch without saving later changes, so a new window could open with an older size. A click on the notification opens the window when the app has none. VoiceOver reads one column of the brief after the other, and a confirmation before its buttons. Version 0.1.1 does not have these.
 
 ## What comes next
 
@@ -68,7 +68,7 @@ Besides steps 1 to 4 above:
 
 ## Security
 
-A light review is done. All of the app's code was read once, by an AI model, including the last fixes of 0.1.1. The changes after it had only a short review by the AI model that wrote them, which led to four small fixes. Together with a full scan that did not finish, it found 13 problems, 1 of medium and 12 of low severity. All have a fix. Of one, the short time between checking and opening a file, a small part remains, as listed under the known problems.
+A light review is done. All of the app's code was read once, by an AI model, including the last fixes of 0.1.1. The changes in 0.2.0 had only a short review by the AI model that wrote them, which led to four small fixes. Together with a full scan that did not finish, it found 13 problems, 1 of medium and 12 of low severity. All have a fix. Of one, the short time between checking and opening a file, a small part remains, as listed under the known problems.
 
 This is not a full scan. Still to do:
 
