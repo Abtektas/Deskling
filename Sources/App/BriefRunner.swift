@@ -87,6 +87,12 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
         translateTheRest()
     }
 
+    /// Used from the next brief on.
+    func setCounty(_ county: County?) {
+        contents.county = county
+        save()
+    }
+
     /// The day is not saved, so it is read again each time the brief is shown.
     func readDay() async {
         guard var brief = contents.latest else { return }
@@ -161,7 +167,7 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
     /// False when there was no connection. Being stopped by the user is not a reason to try again.
     private func run(notifying: Bool, mustConnect: Bool) async -> Bool {
         var brief: Brief
-        do { brief = try await BriefMaker(sources: contents.chosenSources, language: language).make(mustConnect: mustConnect) } catch {
+        do { brief = try await BriefMaker(sources: contents.chosenSources, language: language, county: contents.county).make(mustConnect: mustConnect) } catch {
             return error as? FeedError != .noConnection
         }
         if language == .english {

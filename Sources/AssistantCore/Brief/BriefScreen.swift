@@ -63,6 +63,10 @@ public struct BriefScreen: Sendable, Equatable {
     public let problems: [String]
     /// Older or further warnings that are not in the brief.
     public let alertsLeftOut: Int
+    /// Warnings that name other parts of the country than the chosen one.
+    public let alertsElsewhere: Int
+    /// Says that the chosen county had no warnings. Nil when there are some, or when a source could not be read.
+    public let noAlerts: String?
 
     public init(_ brief: Brief, language: NewsLanguage) {
         let overview = BriefOverview(brief)
@@ -104,6 +108,10 @@ public struct BriefScreen: Sendable, Equatable {
         hasTranslations = all.contains { $0.translation == .translated }
         problems = brief.dayProblems + brief.problems
         alertsLeftOut = brief.warningsLeftOut ?? 0
+        alertsElsewhere = brief.warningsElsewhere ?? 0
+        noAlerts = brief.county.flatMap { county in
+            brief.noWarningsFrom.map { String(localized: "No warnings for \(county.name) from \($0.formatted(.list(type: .and))) when this brief was made.") }
+        }
     }
 
     /// Equal reminders once, with their number.

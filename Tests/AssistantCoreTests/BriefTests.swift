@@ -943,7 +943,79 @@ private final class FakeWeb: URLProtocol {
             return (made, asked.withLock { $0 })
         }
         let english = try await brief(.english), original = try await brief(.original)
-        #expect(english.1 == [BriefSource.metWarningsInEnglish.absoluteString] && english.0.news[0].isNorwegian == false)
+        #expect(english.1 == [BriefSource.metWarnings.url.absoluteString + "?lang=en"] && english.0.news[0].isNorwegian == false)
         #expect(original.1 == [BriefSource.metWarnings.url.absoluteString] && original.0.news[0].isNorwegian == true)
+    }
+}
+
+@Suite struct CountyTests {
+    private struct Day: BriefDay {
+        func events(on day: Date) async -> [Brief.Event]? { [] }
+        func reminders(on day: Date) async -> [Brief.Reminder]? { [] }
+    }
+
+    private static let varsom = BriefSource.warnings[1]
+
+    private func brief(_ county: County?, _ sources: [BriefSource] = BriefSource.warnings, load: @escaping BriefMaker.Load) async throws -> Brief {
+        try await BriefMaker(sources: sources, load: load, day: Day(), language: .english, county: county).make()
+    }
+
+    @Test func asksMETForTheCountyOnLandOnly() {
+        func asked(_ county: County?) -> [String] { BriefSource.metAddresses(inEnglish: true, county: county).compactMap { $0.query() } }
+        #expect(asked(nil) == ["lang=en"])
+        #expect(asked(.nordland) == ["lang=en&county=18&geographicDomain=land"])
+        // The service found nothing under the number that its documentation asks for.
+        #expect(asked(.oslo) == ["lang=en&county=3&geographicDomain=land", "lang=en&county=03&geographicDomain=land"])
+        #expect(BriefSource.metAddresses(inEnglish: false, county: nil) == [BriefSource.metWarnings.url])
+        #expect(Set(County.allCases.map(\.rawValue)).count == 15 && County.allCases.map(\.name) == County.allCases.map(\.name).sorted { $0.compare($1, locale: Locale(identifier: "nb")) == .orderedAscending })
+    }
+
+    @Test func aWarningUnderBothNumbersIsListedOnceAndKeepsItsSource() async throws {
+        let made = try await brief(.oslo, [.metWarnings]) { _, _ in rss(item("Ice, yellow level, Parts of Eastern Norway")) }
+        #expect(made.news.count == 1 && made.news[0].address == BriefSource.metWarnings.url && made.news[0].topic == .officialWarnings)
+        #expect(made.noWarningsFrom == nil && made.county == .oslo)
+    }
+
+    @Test(arguments: [
+        ("Oransje varsel om flomfare på deler av Østlandet", true), ("Mye regn i Telemark og vest for Oslo", true), ("Høy vannstand i Oslofjorden", true),
+        ("Tørt i deler av Sør-Norge", true), ("Fare for skred i hele landet", true), ("Usikker is i Noreg", true),
+        // Names no place, so it can be for everyone.
+        ("Kritisk svekket is i lavlandet i jula", true),
+        ("Varsel om skred for Nordland og Troms", false), ("Flom på Vestlandet", false), ("Snøskred i Nord-Norge", false), ("Jordskred i Vestland og Rogaland", false),
+    ])
+    func filtersVarsomByThePlacesItNames(_ title: String, _ isKept: Bool) async throws {
+        let made = try await brief(.oslo, [Self.varsom]) { _, _ in rss(item(title)) }
+        #expect(made.news.count == (isKept ? 1 : 0) && made.warningsElsewhere == (isKept ? nil : 1) && made.warningsLeftOut == nil)
+        #expect(try await brief(nil, [Self.varsom]) { _, _ in rss(item(title)) }.news.count == 1)
+    }
+
+    @Test func westernPlacesAreNotMixedUp() {
+        #expect(County.rogaland.isMeant(in: "Flom på Vestlandet") && !County.rogaland.isMeant(in: "Flom i Vestland"))
+        #expect(County.troms.isMeant(in: "Skred ved Tromsø") && !County.troms.isMeant(in: "Tørt i Sør-Norge"))
+        #expect(County.agder.isMeant(in: "Regn i Aust-Agder") && County.trondelag.isMeant(in: "Regn i Midt-Norge"))
+    }
+
+    @Test func noWarningsAndAFailureLookDifferent() async throws {
+        let quiet = try await brief(.oslo) { _, _ in rss("") }
+        let line = try #require(BriefScreen(quiet, language: .english).noAlerts)
+        #expect(line.contains("Oslo") && line.contains("MET Norway") && line.contains("Varsom") && quiet.problems.isEmpty)
+        // One list that could not be read is enough, also only one of the two for Oslo.
+        for failing in ["county=03&", "county=3&", "varsom"] {
+            let failed = try await brief(.oslo) { url, _ in
+                if url.absoluteString.contains(failing) { throw FeedError.noConnection }
+                return rss("")
+            }
+            #expect(BriefScreen(failed, language: .english).noAlerts == nil && failed.problems.count == 1)
+        }
+        #expect(BriefScreen(try await brief(nil) { _, _ in rss("") }, language: .english).noAlerts == nil)
+        #expect(BriefScreen(try await brief(.oslo, []) { _, _ in rss("") }, language: .english).noAlerts == nil)
+    }
+
+    @Test func settingsWithoutACountyStillLoad() throws {
+        let old = #"{"schedule":{"isOn":true,"hour":7,"minute":30},"chosen":[],"added":[],"language":"english"}"#
+        var contents = try JSONDecoder().decode(BriefStore.Contents.self, from: Data(old.utf8))
+        #expect(contents.county == nil && contents.schedule.isOn)
+        contents.county = .oslo
+        #expect(try JSONDecoder().decode(BriefStore.Contents.self, from: JSONEncoder().encode(contents)) == contents)
     }
 }

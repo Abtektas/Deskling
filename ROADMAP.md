@@ -4,7 +4,7 @@ What Deskling can do, what is wrong or missing, and what comes next. This page d
 
 ## What is there
 
-Tested on one M4 Mac with macOS 27.3, by hand and with 125 unit tests:
+Tested on one M4 Mac with macOS 27.3, by hand and with 131 unit tests:
 
 - Chat with Apple's on-device model, with saved conversations and 12 ready-made prompts
 - Five tools on the Mac: open an app, find files, open or show a file, read the system status, create a reminder. Opening a file and creating a reminder wait for your click.
@@ -12,6 +12,8 @@ Tested on one M4 Mac with macOS 27.3, by hand and with 125 unit tests:
 - Opening at login: after a real restart the app opened by itself, and the brief it had missed was ready 12 seconds later.
 - Norwegian news translated to English on the Mac
 - An app icon
+
+After 0.1.1, not in a release yet: official warnings for one county instead of the whole country, and clearer sections in the brief.
 
 ## What comes next
 
@@ -41,6 +43,7 @@ In this order. No step has been started.
 - Translations can be wrong. Read against the Norwegian, 56 of 70 real items were right in English. In Turkish 43 were, so Turkish is not offered. Typical mistakes are wordplay, compound words and headlines without context.
 - News can be under the wrong topic. On 250 headlines that the word rules had not been tuned on, they put 25 in a topic, and 21 of those were right. One rule changed after that count.
 - The same story can appear more than once.
+- With a county chosen, Varsom's warnings are filtered by words. One that names only a town or valley in another county is still shown, and one that names a neighbouring county but reaches yours is not.
 
 **Chat and tools**
 

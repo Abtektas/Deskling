@@ -63,12 +63,18 @@ public struct Brief: Codable, Sendable, Equatable {
     public var problems: [String] = []
     /// How many official warnings were read but are not in the brief.
     public var warningsLeftOut: Int?
+    /// The county whose official warnings were asked for. Nil for the whole country.
+    public var county: County?
+    /// How many warnings from Varsom were left out because they name other parts of the country.
+    public var warningsElsewhere: Int?
+    /// The warning sources, when all of them were read and none had a warning for the county.
+    public var noWarningsFrom: [String]?
 
     /// A shared calendar or list can hold any number, with titles of any length.
     static let maxEvents = 200, maxReminders = 200, maxTitle = 300
 
     /// Without the day. Older files that hold it can still be read.
-    private enum CodingKeys: CodingKey { case date, news, problems, warningsLeftOut }
+    private enum CodingKeys: CodingKey { case date, news, problems, warningsLeftOut, county, warningsElsewhere, noWarningsFrom }
 
     /// Reads the day of the brief again, also after a restart.
     public mutating func readDay(from day: any BriefDay = SystemBriefDay()) async {
@@ -121,12 +127,13 @@ public struct BriefMaker: Sendable {
     let day: any BriefDay
     let itemsPerSource: Int
     let language: NewsLanguage
+    let county: County?
     /// More than `WebLoader` allows, because looking up a name has no limit of its own.
     var loadLimit = Duration.seconds(25)
 
     public init(sources: [BriefSource], load: @escaping Load = WebLoader().load, day: any BriefDay = SystemBriefDay(),
-                itemsPerSource: Int = Self.itemsPerSource, language: NewsLanguage = .original) {
-        (self.sources, self.load, self.day, self.itemsPerSource, self.language) = (sources, load, day, itemsPerSource, language)
+                itemsPerSource: Int = Self.itemsPerSource, language: NewsLanguage = .original, county: County? = nil) {
+        (self.sources, self.load, self.day, self.itemsPerSource, self.language, self.county) = (sources, load, day, itemsPerSource, language, county)
     }
 
     /// A part that fails is reported in the brief, and the rest is still made. With `mustConnect` it throws
@@ -137,8 +144,14 @@ public struct BriefMaker: Sendable {
         let results = await inParallel(sources) { source -> Result<[FeedItem], any Error> in
             do {
                 let limit = BriefSource.warnings.contains(source) ? Self.warningsRead : itemsPerSource
-                let address = isEnglish(source) ? BriefSource.metWarningsInEnglish : source.url
-                return .success(try await FeedParser.loaded(address, limit: limit, within: loadLimit, load).items)
+                let addresses = source == .metWarnings ? BriefSource.metAddresses(inEnglish: isEnglish(source), county: county) : [source.url]
+                var items: [FeedItem] = []
+                // All of them have to be read, because a missing list must not look like one without warnings.
+                for address in addresses {
+                    let more = try await FeedParser.loaded(address, limit: limit, within: loadLimit, load).items
+                    items += address == addresses.first ? more : more.filter { !items.contains($0) }
+                }
+                return .success(items)
             } catch { return .failure(error) }
         }
         try Task.checkCancellation()
@@ -149,14 +162,20 @@ public struct BriefMaker: Sendable {
         if mustConnect && isOffline { throw FeedError.noConnection }
         let feeds = results.map { try? $0?.get() }
         var needPage: [(line: Int, link: URL, feed: URL)] = []
-        var leftOut = 0
+        var leftOut = 0, elsewhere = 0
         var stories: [String: [Int]] = [:]
         for (source, items) in zip(sources, feeds) {
-            guard let items else {
+            guard var items else {
                 brief.problems.append(String(localized: "Couldn't read \(source.label)."))
                 continue
             }
             let isWarning = BriefSource.warnings.contains(source)
+            // Varsom has one list for the whole country, so only its words tell where a warning is for.
+            if let county, isWarning, source != .metWarnings {
+                let before = items.count
+                items = items.filter { county.isMeant(in: "\($0.title)\n\($0.text)") }
+                elsewhere += before - items.count
+            }
             if items.isEmpty && !isWarning { brief.problems.append(String(localized: "\(source.label) has no news right now.")) }
             let recent = isWarning ? items.filter { source == .metWarnings || $0.date.map { now.timeIntervalSince($0) < OfficialWarning.maxAge } ?? true }
                 : recent(items, at: now)
@@ -203,6 +222,14 @@ public struct BriefMaker: Sendable {
         let warnings = OfficialWarning.sorted(brief.news.filter { $0.topic == .officialWarnings })
         leftOut += max(0, warnings.count - OfficialWarning.maxShown)
         if leftOut > 0 { brief.warningsLeftOut = leftOut }
+        if let county {
+            brief.county = county
+            if elsewhere > 0 { brief.warningsElsewhere = elsewhere }
+            let read = zip(sources, feeds).filter { BriefSource.warnings.contains($0.0) }
+            if warnings.isEmpty, !read.isEmpty, read.allSatisfy({ $0.1 != nil }) {
+                brief.noWarningsFrom = read.map { BriefSource.plainLabel($0.0.name, at: $0.0.url) }
+            }
+        }
         brief.news = warnings.prefix(OfficialWarning.maxShown)
             + brief.news.filter { $0.topic != .officialWarnings }
         return brief

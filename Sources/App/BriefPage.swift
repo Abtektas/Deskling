@@ -1,13 +1,16 @@
 import AssistantCore
 import SwiftUI
 
-/// The brief looks like the front page of a newspaper: serif headlines on paper, split by thin lines.
+/// The brief looks like the front page of a newspaper: serif headlines on paper. A thick line and a heading start a section,
+/// and thin lines are only inside one.
 enum Paper {
     static let background = color(0xFDFCF9, 0x1B1A19)
     static let text = color(0x1D1D1F, 0xF3F3F5)
     static let secondary = color(0x55555B, 0xB4B4BA)
-    static let tertiary = color(0x77777E, 0x8F8F96)
-    static let line = color(0xE3E3E6, 0x37373B)
+    static let tertiary = color(0x67676E, 0x9A9AA1)
+    static let line = color(0xDCDBD8, 0x3D3C3A)
+    static let panel = color(0xF5F2EA, 0x242220)
+    static let warning = color(0xFDEBD3, 0x3D2C17)
     static let accent = color(0x0A66D6, 0x5EA8FF)
     static let orange = color(0xB45309, 0xFFB057)
 
@@ -31,6 +34,31 @@ private struct Hairline: View {
     var body: some View { Rectangle().fill(Paper.line).frame(width: isVertical ? 1 : nil, height: isVertical ? nil : 1).accessibilityHidden(true) }
 }
 
+private struct SectionHeading: View {
+    static let space: CGFloat = 32
+    let title: Text
+    var symbol: String?
+    var size: CGFloat = 17
+    var count: Int?
+    /// The first section of a column stands right under the line of the page.
+    var isFirst = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !isFirst { Rectangle().fill(Paper.text).frame(height: 2).accessibilityHidden(true).padding(.bottom, 12) }
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                if let symbol { Image(systemName: symbol).font(.system(size: size - 4)).foregroundStyle(Paper.secondary).accessibilityHidden(true) }
+                title.type(size, size + 5, .semibold, .serif).accessibilityAddTraits(.isHeader)
+                if let count {
+                    Spacer()
+                    Text(count, format: .number).type(13, size + 5, .regular, .default, Paper.secondary).monospacedDigit()
+                }
+            }
+        }
+        .padding(.top, isFirst ? 0 : Self.space).padding(.bottom, 12)
+    }
+}
+
 /// Lays out what `BriefScreen` holds.
 struct BriefPage: View {
     static let narrow: CGFloat = 700
@@ -51,25 +79,22 @@ struct BriefPage: View {
                 notes
                 if isNarrow {
                     VStack(alignment: .leading, spacing: 0) {
-                        if hasDay || screen.alertCount > 0 {
-                            VStack(alignment: .leading, spacing: 0) { dayAndAlert }.padding(.vertical, 22)
-                            if screen.storyCount > 0 { Hairline().padding(.bottom, 4) }
-                        }
-                        main(isNarrow: true).padding(.top, 18)
-                        if !screen.inShort.isEmpty { Hairline().padding(.bottom, 20) }
+                        alertsAndDay
+                        main(isNarrow: true)
                         inShort(screen.inShort.count)
                     }
+                    .padding(.top, 16)
                 } else {
                     HStack(alignment: .top, spacing: 0) {
-                        main(isNarrow: false).padding(.top, 22).padding(.trailing, 30).frame(maxWidth: .infinity, alignment: .topLeading)
-                        Hairline(isVertical: true)
+                        main(isNarrow: false).padding(.top, 16).padding(.trailing, 30).frame(maxWidth: .infinity, alignment: .topLeading)
                         // As many short headlines as the window has room for, so that the link to all stories is in sight.
                         WithHeight(height: height - Self.aroundColumns) {
                             ViewThatFits(in: .vertical) {
                                 ForEach((1...max(screen.inShort.count, 1)).reversed(), id: \.self) { rail(shortCount: $0) }
                             }
                         }
-                        .frame(width: 251, alignment: .topLeading)
+                        .frame(width: 268, alignment: .topLeading).frame(maxHeight: .infinity, alignment: .topLeading)
+                        .background(Paper.panel)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -88,16 +113,16 @@ struct BriefPage: View {
 
     private func rail(shortCount: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            dayAndAlert
-            if (hasDay || screen.alertCount > 0) && !screen.inShort.isEmpty { Hairline().padding(.vertical, 20) }
+            alertsAndDay
             inShort(shortCount)
         }
-        .padding(.top, 22).padding(.leading, 26)
+        .padding(.top, 16).padding(.horizontal, 18).padding(.bottom, 20)
         // Drops a headline instead of cutting lines off.
         .fixedSize(horizontal: false, vertical: true)
     }
 
     private var hasDay: Bool { !screen.entries.isEmpty }
+    private var hasAlerts: Bool { screen.alertCount > 0 || screen.noAlerts != nil }
 
     private func header(_ isNarrow: Bool) -> some View {
         let layout = isNarrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 24))
@@ -127,26 +152,27 @@ struct BriefPage: View {
     @ViewBuilder private func main(isNarrow: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let lead = screen.lead {
+                SectionHeading(title: Text("Top story"), symbol: "star", isFirst: !isNarrow || !(hasAlerts || hasDay))
                 StoryButton(story: lead, size: isNarrow ? .leadNarrow : .lead)
             } else if screen.storyCount == 0 {
                 Text("No news in this brief.").type(18, 26, .regular, .serif, Paper.secondary)
             }
+            if !screen.grid.isEmpty { SectionHeading(title: Text("More news"), symbol: "newspaper") }
             if isNarrow {
                 ForEach(screen.grid) { story in
-                    Hairline().padding(.top, 20)
-                    StoryButton(story: story, size: .grid).padding(.top, 18)
+                    if story.id != screen.grid.first?.id { Hairline().padding(.vertical, 16) }
+                    StoryButton(story: story, size: .grid)
                 }
-                Color.clear.frame(height: 20)
             } else {
                 ForEach(Array(stride(from: 0, to: screen.grid.count, by: 2)), id: \.self) { first in
-                    Hairline().padding(.top, first == 0 ? 26 : 0)
+                    if first > 0 { Hairline().padding(.vertical, 18) }
                     // An odd last story gets the whole row, so that no cell is empty.
                     HStack(alignment: .top, spacing: 0) {
-                        StoryButton(story: screen.grid[first], size: .grid).padding(.top, 18).padding(.bottom, 26)
+                        StoryButton(story: screen.grid[first], size: .grid)
                             .padding(.trailing, first + 1 < screen.grid.count ? 22 : 0)
                         if first + 1 < screen.grid.count {
                             Hairline(isVertical: true)
-                            StoryButton(story: screen.grid[first + 1], size: .grid).padding(.top, 18).padding(.bottom, 26).padding(.leading, 22)
+                            StoryButton(story: screen.grid[first + 1], size: .grid).padding(.leading, 22)
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -155,29 +181,57 @@ struct BriefPage: View {
         }
     }
 
-    @ViewBuilder private var dayAndAlert: some View {
-        if hasDay { DayView(entries: screen.entries) }
-        if hasDay && screen.alertCount > 0 { Hairline().padding(.vertical, 20) }
-        if screen.alertCount > 0 {
-            VStack(alignment: .leading, spacing: 8) {
-                if let alert = screen.alert { StoryButton(story: alert, size: .alert) }
-                PageLink(title: screen.alertCount == 1 ? "All alerts" : "All \(screen.alertCount) alerts") { open(.alerts) }
+    @ViewBuilder private var alertsAndDay: some View {
+        if hasAlerts {
+            SectionHeading(title: Text("Official warnings"), symbol: "exclamationmark.triangle", isFirst: true)
+            VStack(alignment: .leading, spacing: 10) {
+                if let alert = screen.alert {
+                    StoryButton(story: alert, size: .alert).padding(12).background(Paper.warning, in: .rect(cornerRadius: 8))
+                }
+                if screen.alertCount > 0 {
+                    PageLink(title: screen.alertCount == 1 ? "All alerts" : "All \(screen.alertCount) alerts") { open(.alerts) }
+                } else if let none = screen.noAlerts {
+                    Text(verbatim: none).type(13, 19, .regular, .default, Paper.secondary)
+                    if screen.alertsLeftOut + screen.alertsElsewhere > 0 {
+                        Text("Not shown: \(screen.alertsLeftOut) older, \(screen.alertsElsewhere) for other places.").type(12, 16, .regular, .default, Paper.tertiary)
+                    }
+                }
             }
+        }
+        if hasDay {
+            SectionHeading(title: Text("Your day"), symbol: "calendar", isFirst: !hasAlerts)
+            DayView(entries: screen.entries)
         }
     }
 
     @ViewBuilder private func inShort(_ count: Int) -> some View {
         if !screen.inShort.isEmpty {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("In short").type(13, 18, .semibold).accessibilityAddTraits(.isHeader).padding(.bottom, -6)
-                ForEach(screen.inShort.prefix(count)) { StoryButton(story: $0, size: .short) }
-                PageLink(title: "All \(screen.storyCount) stories") { open(.stories) }
+            SectionHeading(title: Text("In short"), symbol: "list.bullet", isFirst: !hasAlerts && !hasDay && width >= Self.narrow)
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(screen.inShort.prefix(count)) { story in
+                    if story.id != screen.inShort.first?.id { Hairline() }
+                    StoryButton(story: story, size: .short)
+                }
+                PageLink(title: "All \(screen.storyCount) stories") { open(.stories) }.padding(.top, 4)
             }
         }
     }
 
     private var footnotes: [String] {
         (screen.hasTranslations ? [String(localized: "Translated on this Mac. May contain mistakes.")] : []) + screen.problems
+    }
+}
+
+/// What was read but is not in the brief, so that nothing is left out silently.
+private struct AlertsLeftOut: View {
+    let screen: BriefScreen
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if screen.alertsLeftOut > 0 { Text("\(screen.alertsLeftOut) older or further official warnings are not shown. Check met.no and varsom.no.") }
+            if screen.alertsElsewhere > 0 { Text("Not shown because they name other places: \(screen.alertsElsewhere) from Varsom.") }
+        }
+        .type(12, 16, .regular, .default, Paper.tertiary)
     }
 }
 
@@ -197,21 +251,14 @@ struct BriefPartPage: View {
                 Text(part == .alerts ? "All alerts" : "All stories").type(34, 40, .semibold, .serif).accessibilityAddTraits(.isHeader).padding(.top, 14).padding(.bottom, 14)
                 Rectangle().fill(Paper.text).frame(height: 2).accessibilityHidden(true)
                 ForEach(part == .alerts ? screen.alerts : screen.stories) { group in
-                    HStack(alignment: .firstTextBaseline) {
-                        group.id.title.type(13, 18, .semibold, .default, Paper.accent).accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        Text(group.stories.count, format: .number).type(12, 18, .regular, .default, Paper.tertiary).monospacedDigit()
-                    }
-                    .padding(.top, 30).padding(.bottom, 12)
+                    let isFirst = group.id == (part == .alerts ? screen.alerts : screen.stories).first?.id
+                    SectionHeading(title: group.id.title, size: 20, count: group.stories.count, isFirst: isFirst).padding(.top, isFirst ? 16 : 8)
                     ForEach(group.stories) { story in
-                        Hairline()
-                        StoryButton(story: story, size: .list).padding(.vertical, 14)
+                        if story.id != group.stories.first?.id { Hairline().padding(.vertical, 14) }
+                        StoryButton(story: story, size: .list)
                     }
                 }
-                if part == .alerts && screen.alertsLeftOut > 0 {
-                    Text("\(screen.alertsLeftOut) older or further official warnings are not shown. Check met.no and varsom.no.")
-                        .type(12, 16, .regular, .default, Paper.tertiary).padding(.top, 20)
-                }
+                if part == .alerts { AlertsLeftOut(screen: screen).padding(.top, 24) }
             }
             .frame(maxWidth: 640).padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: .infinity)
         }
@@ -261,8 +308,10 @@ private struct DayView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Your day").type(13, 18, .semibold).accessibilityAddTraits(.isHeader).padding(.bottom, 6)
-            ForEach(Array(entries.prefix(isShowingAll ? .max : Self.entriesShown).enumerated()), id: \.offset) { _, entry in
+            ForEach(Array(entries.prefix(isShowingAll ? .max : Self.entriesShown).enumerated()), id: \.offset) { index, entry in
+                if index > 0, entry.isReminder, !entries[index - 1].isReminder {
+                    Text("Reminders").type(13, 18, .semibold, .default, Paper.secondary).accessibilityAddTraits(.isHeader).padding(.top, 12).padding(.bottom, 2)
+                }
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     Group {
                         switch entry.kind {
@@ -403,6 +452,10 @@ private struct CopyLink: View {
         }
         .help(Text(verbatim: link.absoluteString))
     }
+}
+
+private extension BriefScreen.Entry {
+    var isReminder: Bool { if case .reminder = kind { true } else { false } }
 }
 
 private extension BriefScreen.Story {

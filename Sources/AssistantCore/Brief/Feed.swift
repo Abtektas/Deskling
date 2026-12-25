@@ -29,7 +29,15 @@ public struct BriefSource: Codable, Sendable, Equatable, Identifiable {
     ]
     /// Holds only warnings that are in force or coming, so none of them is too old to show.
     static let metWarnings = BriefSource("MET Norway (weather warnings)", "https://api.met.no/weatherapi/metalerts/2.0/current.rss")
-    static let metWarningsInEnglish = URL(string: "https://api.met.no/weatherapi/metalerts/2.0/current.rss?lang=en")!
+    /// What is asked for. The source itself keeps its address, by which it is known in saved settings and briefs.
+    /// For a county only its warnings on land are asked for, never those for ships.
+    static func metAddresses(inEnglish: Bool, county: County?) -> [URL] {
+        let language = inEnglish ? [URLQueryItem(name: "lang", value: "en")] : []
+        guard let county else { return [language.isEmpty ? metWarnings.url : metWarnings.url.appending(queryItems: language)] }
+        return county.metNumbers.map {
+            metWarnings.url.appending(queryItems: language + [.init(name: "county", value: $0), .init(name: "geographicDomain", value: "land")])
+        }
+    }
     /// Official warnings that are in force or new. Shown first, whatever they say.
     public static let warnings = [
         metWarnings,

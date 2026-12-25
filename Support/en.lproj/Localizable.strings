@@ -174,3 +174,11 @@
 "Your day" = "Your day";
 "macOS doesn't allow this yet. Turn the app on in System Settings > General > Login Items." = "macOS doesn't allow this yet. Turn the app on in System Settings > General > Login Items.";
 "macOS needs to download Norwegian and English for translation first." = "macOS needs to download Norwegian and English for translation first.";
+"Top story" = "Top story";
+"More news" = "More news";
+"All of Norway" = "All of Norway";
+"Warnings for" = "Warnings for";
+"Not shown: %lld older, %lld for other places." = "Not shown: %lld older, %lld for other places.";
+"Not shown because they name other places: %lld from Varsom." = "Not shown because they name other places: %lld from Varsom.";
+"No warnings for %@ from %@ when this brief was made." = "No warnings for %@ from %@ when this brief was made.";
+"Used from the next brief on. With a county, MET Norway is asked only for that county's warnings on land, so it learns which county you chose, and Varsom's are filtered on this Mac by the places they name." = "Used from the next brief on. With a county, MET Norway is asked only for that county's warnings on land, so it learns which county you chose, and Varsom's are filtered on this Mac by the places they name.";

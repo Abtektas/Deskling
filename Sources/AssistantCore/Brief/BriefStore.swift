@@ -11,6 +11,8 @@ public struct BriefStore: Sendable {
         public var added: [BriefSource] = []
         /// Optional, as everything added after the first version, so that older files can still be read.
         public var language: NewsLanguage?
+        /// Where official warnings are wanted. Nil for the whole country.
+        public var county: County?
         public init() {}
 
         public var chosenSources: [BriefSource] {

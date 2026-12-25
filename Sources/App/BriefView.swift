@@ -164,7 +164,23 @@ struct BriefSettingsView: View {
                 }
                 Section("International") { ForEach(BriefSource.international, content: row) }
                 Section("Norwegian") { ForEach(BriefSource.norwegian, content: row) }
-                Section("Norwegian official warnings") { ForEach(BriefSource.warnings, content: row) }
+                Section {
+                    ForEach(BriefSource.warnings, content: row)
+                    if !runner.contents.chosen.isDisjoint(with: BriefSource.warnings.map(\.url)) {
+                        Picker("Warnings for", selection: Binding { runner.contents.county } set: { runner.setCounty($0) }) {
+                            Text("All of Norway").tag(County?.none)
+                            Divider()
+                            ForEach(County.allCases) { Text(verbatim: $0.name).tag(County?.some($0)) }
+                        }
+                    }
+                } header: {
+                    Text("Norwegian official warnings")
+                } footer: {
+                    if !runner.contents.chosen.isDisjoint(with: BriefSource.warnings.map(\.url)) {
+                        Text("Used from the next brief on. With a county, MET Norway is asked only for that county's warnings on land, so it learns which county you chose, and Varsom's are filtered on this Mac by the places they name.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Section("Norwegian public services") { ForEach(BriefSource.publicServices, content: row) }
             }
             .formStyle(.grouped)
