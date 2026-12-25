@@ -15,10 +15,10 @@ struct ConfirmationView: View {
             VStack(alignment: .leading, spacing: 4) {
                 switch request {
                 case .openFile(let path):
-                    Text("Open this file?").font(.headline)
+                    Text("Open this file?").font(.headline).accessibilityAddTraits(.isHeader)
                     WholeText(text: path.showingHiddenCharacters, isRead: $isRead)
                 case .createReminder(let title, let due):
-                    Text("Create this reminder?").font(.headline)
+                    Text("Create this reminder?").font(.headline).accessibilityAddTraits(.isHeader)
                     WholeText(text: title.showingHiddenCharacters, isRead: $isRead)
                     if let due { Text(due, format: Date.FormatStyle(date: .complete, time: .shortened)).fixedSize(horizontal: false, vertical: true) }
                 }
@@ -27,11 +27,15 @@ struct ConfirmationView: View {
             }
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // VoiceOver reads what is asked before the buttons that answer it.
+            .accessibilityElement(children: .contain)
             Button("Cancel") { answer(false) }.keyboardShortcut(.cancelAction)
             Button("Allow") { answer(true) }.buttonStyle(.borderedProminent).disabled(!isReady || !isRead)
         }
         .controlSize(.large)
         .task {
+            // It appears away from the message field, where someone who uses VoiceOver would not notice it.
+            AccessibilityNotification.Announcement(String(localized: "Your answer is needed before anything happens.")).post()
             try? await Task.sleep(for: .seconds(0.7))
             isReady = true
         }

@@ -165,8 +165,10 @@
 "When this is on, the app connects to the news sources you chose, and sometimes to their article pages. Your events and reminders stay on this Mac. If the app is closed or the Mac is off at that time, the brief is made once when the app opens later that day." = "When this is on, the app connects to the news sources you chose, and sometimes to their article pages. Your events and reminders stay on this Mac. If the app is closed or the Mac is off at that time, the brief is made once when the app opens later that day.";
 "Work and school" = "Work and school";
 "Work with text" = "Work with text";
+"Writing a reply" = "Writing a reply";
 "Yesterday" = "Yesterday";
 "You: %@" = "You: %@";
+"Your answer is needed before anything happens." = "Your answer is needed before anything happens.";
 "Your brief is ready." = "Your brief is ready.";
 "Your day" = "Your day";
 "macOS doesn't allow this yet. Turn the app on in System Settings > General > Login Items." = "macOS doesn't allow this yet. Turn the app on in System Settings > General > Login Items.";

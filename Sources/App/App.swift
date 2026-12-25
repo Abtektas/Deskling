@@ -10,17 +10,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !brief.schedule.isOn }
 }
 
+private let mainWindow = "main"
+
+/// macOS puts a window back at launch without the name its place is saved under. Changes were then not saved, and the next
+/// new window opened with an older size.
+private struct FrameKeeper: NSViewRepresentable {
+    final class Keeper: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // Later, because macOS still puts the window in its place now.
+            Task { [weak self] in
+                guard let window = self?.window, window.frameAutosaveName.isEmpty else { return }
+                let frame = window.frame
+                window.setFrameAutosaveName(mainWindow)
+                window.setFrame(frame, display: true)
+                window.saveFrame(usingName: mainWindow)
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Keeper { Keeper() }
+    func updateNSView(_ view: Keeper, context: Context) {}
+}
+
 @main
 struct AssistantApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var model = ChatModel()
+    @Environment(\.openWindow) private var openWindow
     private var brief: BriefRunner { delegate.brief }
 
     var body: some Scene {
-        Window(Text(verbatim: appName), id: "main") {
-            ContentView(model: model, brief: brief)
+        Window(Text(verbatim: appName), id: mainWindow) {
+            ContentView(model: model, brief: brief).background(FrameKeeper())
         }
         .defaultSize(width: 1180, height: 800)
+        // Not in the window: opened at login after its window was closed, the app has none, and a click on the notification needs one.
+        .onChange(of: mainWindow, initial: true) {
+            brief.show = {
+                openWindow(id: mainWindow)
+                model.selection = .brief
+            }
+        }
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Conversation") { model.newConversation() }.keyboardShortcut("n")
@@ -32,7 +63,6 @@ struct AssistantApp: App {
 struct ContentView: View {
     @Bindable var model: ChatModel
     let brief: BriefRunner
-    @Environment(\.openWindow) private var openWindow
     @FocusState private var isSidebarFocused: Bool
 
     var body: some View {
@@ -47,10 +77,6 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            brief.show = {
-                openWindow(id: "main")
-                model.selection = .brief
-            }
             if model.selection == nil { model.selection = brief.schedule.isOn ? .brief : model.conversations.first.map { .conversation($0.id) } }
         }
         .frame(minWidth: 620, minHeight: 420)
@@ -109,6 +135,7 @@ struct ChatView: View {
                 TextField("Message", text: $draft, selection: $insertion, axis: .vertical)
                     .lineLimit(1...8)
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Message")
                     .focused($typing)
                     .onSubmit(send)
                 if model.respondingIn != nil {
@@ -205,6 +232,7 @@ struct ReadyPromptsMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Ready-made prompts")
+        .accessibilityLabel("Ready-made prompts")
     }
 }
 
@@ -228,7 +256,7 @@ struct TurnView: View {
             .font(.callout).foregroundStyle(.secondary)
             ForEach(turn.toolRuns) { ToolRunView(run: $0) }
             if !turn.reply.isEmpty { Text(ReplyMarkdown.attributed(turn.reply)).lineSpacing(3) }
-            if responding { ProgressView().controlSize(.small) }
+            if responding { ProgressView().controlSize(.small).accessibilityLabel("Writing a reply") }
             if responding && waiting {
                 Text("Waiting for macOS. If a permission dialog is open, answer it to continue.")
                     .font(.callout).foregroundStyle(.secondary)

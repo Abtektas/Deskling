@@ -19,7 +19,7 @@ struct ToolRunView: View {
                 Image(systemName: symbol).foregroundStyle(run.status == .succeeded ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
             }
             .accessibilityElement(children: .combine)
-            .accessibilityValue(Text(status))
+            .accessibilityValue(Text(status)).accessibilityAddTraits(.isStaticText)
             Text(verbatim: run.output).font(.callout).foregroundStyle(.secondary)
                 .lineLimit(isLong && !isOpen ? Self.foldedLines : nil)
             if isLong {

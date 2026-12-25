@@ -13,22 +13,21 @@ Tested on one M4 Mac with macOS 27.3, by hand and with 136 unit tests:
 - Norwegian news translated to English on the Mac
 - An app icon
 
-After 0.1.1, not in a release yet: official warnings for one county instead of the whole country, colours and clearer sections in the brief, a way to jump to a topic, and reminders only from today and the last 7 days instead of every one that was never done. Version 0.1.1 does not have these.
+After 0.1.1, not in a release yet: official warnings for one county instead of the whole country, colours and clearer sections in the brief, a way to jump to a topic, and reminders only from today and the last 7 days instead of every one that was never done. The window keeps its last size and place: macOS put it back at launch without saving later changes, so a new window could open with an older size. A click on the notification opens the window when the app has none. VoiceOver reads one column of the brief after the other, and a confirmation before its buttons. Version 0.1.1 does not have these.
 
 ## What comes next
 
-In this order. No step has been started.
+In this order. Step 3 has been started.
 
 | # | Step | Why |
 |---|---|---|
 | 1 | Test a Mac that is asleep, or off, at the set time | The brief is meant to be ready without opening the app. In the restart test the Mac was on at the set time, and only the app was closed. |
 | 2 | Test on macOS 26 and on M1 | Both should work, but the model's context window is only half as large on macOS 26 |
-| 3 | Find out why the window can open smaller | A small but visible fault |
-| 4 | Check VoiceOver, keyboard use and larger text | Nobody has tried the app with them |
-| 5 | Check the notification on screen | The app sends it, but nobody has seen or clicked it yet |
-| 6 | Merge the same story from several sources | Only equal titles are merged now |
-| 7 | Better topics and translations | Some are wrong, see the known problems below |
-| 8 | A full security scan, best after the next large change | Only a light review was done so far, see [Security](#security) |
+| 3 | Finish the check of VoiceOver, keyboard use and larger text | What VoiceOver is given was read by a program, and the reading order was corrected. No person has tried the app with VoiceOver, keyboard use is only partly checked, and larger text not at all. |
+| 4 | Check the notification on screen | The app sends it, but nobody has seen or clicked it yet |
+| 5 | Merge the same story from several sources | Only equal titles are merged now |
+| 6 | Better topics and translations | Some are wrong, see the known problems below |
+| 7 | A full security scan, best after the next large change | Only a light review was done so far, see [Security](#security) |
 
 **Ideas, not decided:**
 
@@ -51,13 +50,13 @@ In this order. No step has been started.
 - The model sometimes copies a very long file path incompletely. The file is then reported as not found, and nothing is opened.
 - A file is checked just before it opens. A program that already runs on the Mac could still swap it in the short time between.
 
-**Window**
+**Accessibility**
 
-- It can open smaller than you left it. This was seen while testing, and the cause is not confirmed.
+- The menu with the ready-made prompts next to the message field was missing from what VoiceOver is given. The cause is not known. The same prompts in an empty conversation are there.
 
 ## Not tested
 
-Besides steps 1, 2, 4 and 5 above:
+Besides steps 1 to 4 above:
 
 - The note that the app is waiting for macOS while a real permission dialog is open, and the pause that keeps a double-click from allowing the next request
 - The download of the translation languages

@@ -49,6 +49,11 @@ private struct Hairline: View {
     var body: some View { Rectangle().fill(Paper.line).frame(width: isVertical ? 1 : nil, height: isVertical ? nil : 1).accessibilityHidden(true) }
 }
 
+private extension View {
+    /// VoiceOver reads all of this before what stands beside it. It would otherwise jump between the columns.
+    func readTogether() -> some View { accessibilityElement(children: .contain) }
+}
+
 /// Starts a section of news.
 private struct SectionHeading: View {
     let title: Text
@@ -71,6 +76,7 @@ private struct SectionHeading: View {
                     Text(count, format: .number).type(13, size + 5, .regular, .default, Paper.secondary).monospacedDigit()
                 }
             }
+            .accessibilityElement(children: .combine)
         }
         .padding(.top, space).padding(.bottom, 12)
     }
@@ -95,6 +101,7 @@ private struct Panel<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading).padding(16)
         .background(background, in: .rect(cornerRadius: 10))
+        .readTogether()
     }
 }
 
@@ -124,7 +131,7 @@ struct BriefPage: View {
                     }
                 } else {
                     HStack(alignment: .top, spacing: 0) {
-                        main(isNarrow: false).padding(.trailing, 28).frame(maxWidth: .infinity, alignment: .topLeading)
+                        main(isNarrow: false).readTogether().padding(.trailing, 28).frame(maxWidth: .infinity, alignment: .topLeading)
                         // As many short headlines as the window has room for, so that the link to all stories is in sight.
                         WithHeight(height: height - Self.aroundColumns) {
                             ViewThatFits(in: .vertical) {
@@ -249,6 +256,7 @@ struct BriefPage: View {
             }
             StoryButton(story: story, size: size)
         }
+        .readTogether()
     }
 
     @ViewBuilder private var alertsAndDay: some View {
@@ -599,7 +607,7 @@ private struct StoryDetail: View {
         let words = isTranslated ? story.shown : story.original
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Text(verbatim: words.title).type(20, 25, .semibold, .serif)
+                Text(verbatim: words.title).type(20, 25, .semibold, .serif).accessibilityAddTraits(.isHeader)
                 if let text = words.text { Text(verbatim: text).type(14, 21) }
                 // A wrong word in a warning can be dangerous, so it never stands alone.
                 if isTranslated && story.isWarning {
