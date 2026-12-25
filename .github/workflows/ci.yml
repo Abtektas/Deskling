@@ -19,3 +19,21 @@ jobs:
       # The probe is left out because it needs the on-device model.
       - run: swift test
       - run: ./scripts/build-app.sh
+      # The app to download is built here and not on a private Mac, so nothing of one can be in it. It is attached to a release by hand.
+      - name: Check and pack the app
+        run: |
+          app=build/Deskling.app
+          version=$(plutil -extract CFBundleShortVersionString raw $app/Contents/Info.plist)
+          signature=$(codesign -dvv --entitlements - $app 2>&1)
+          echo "$signature"
+          grep -q 'Signature=adhoc' <<< "$signature"
+          grep -q 'flags=.*runtime' <<< "$signature"
+          grep -q 'com.apple.security.personal-information.calendars' <<< "$signature"
+          [[ $(lipo -archs $app/Contents/MacOS/Deskling) == arm64 ]]
+          ditto -c -k --keepParent $app Deskling-$version.zip
+          shasum -a 256 Deskling-$version.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Deskling
+          path: Deskling-*.zip
+          if-no-files-found: error

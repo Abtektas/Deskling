@@ -24,6 +24,8 @@ cp Support/AppIcon.icns $app/Contents/Resources/
 # A new file instead of new contents: macOS kills a running app whose signed file changes under it.
 rm -f $app/Contents/MacOS/$name
 cp "$(swift build -c release --show-bin-path)/App" $app/Contents/MacOS/$name
+# Without the debug symbols, which hold the paths of the Mac that built it.
+strip -Sx $app/Contents/MacOS/$name
 identity=${SIGN_IDENTITY:-}
 [[ -z $identity && -f signing.local ]] && identity=$(<signing.local)
 # The hardened runtime keeps other programs from loading code into the app and using its permissions.

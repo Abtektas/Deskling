@@ -16,7 +16,7 @@ A new conversation starts with ready-made prompts for common tasks, which are al
 
 ## Status
 
-Version 0.2.0 is an early version, meant for trying out. It was tested on one M4 Mac with macOS 27.3, but not on M1 or macOS 26, and it had a light security review, not a full scan.
+Version 0.3.0 is an early version, meant for trying out. It was tested on one M4 Mac with macOS 27.3, but not on M1 or macOS 26, and it had a light security review, not a full scan.
 
 The [roadmap](ROADMAP.md) lists what works, the known problems, what is not tested or missing, and what comes next.
 
@@ -32,7 +32,7 @@ The first screen looks like the front page of a newspaper and is meant to be rea
 
 **Official warnings** come from MET Norway (every current one) and Varsom (up to three days old). They cover the whole country, with those for ships and boats on the page with all warnings, until you choose one county under "Warnings for" in the settings. MET Norway is then asked only for that county's warnings on land. Varsom has one list for the whole country, so its warnings are filtered by the places they name: one that names only other parts of the country is left out, and one that names no place is kept. If the chosen county has no warnings, the brief says so, but only when every warning source could be read. If any are left out, because they are older, for other places, or more than 200, the brief says how many. The brief is made once a day, so a later warning is not in it: check met.no and varsom.no before a trip.
 
-**Norwegian news in English** is an option in the settings, off by default. macOS translates on your Mac with Apple's Translation framework, and asks you first if it has to download the languages. A few terms that came out wrong, such as "Norgespris", stay Norwegian. A translation whose numbers don't match the original, or that turns a Norwegian mil (10 km) into a mile, is not shown. The brief says when it holds translations, and a click on a story shows the original. For its warnings MET Norway's own English text is used. A translated warning from Varsom always comes with the original when you open it.
+**Norwegian news in English** is an option in the settings, off by default. macOS translates on your Mac with Apple's Translation framework, and asks you first if it has to download the languages. A few terms that came out wrong, such as "Norgespris", stay Norwegian. NRK stays Norwegian unless you also turn on "Translate NRK too": NRK asks that the titles and texts of its feeds are not changed, and a translation on your Mac is your own choice. A translation whose numbers don't match the original, or that turns a Norwegian mil (10 km) into a mile, is not shown. The brief says when it holds translations, and a click on a story shows the original. For its warnings MET Norway's own English text is used. A translated warning from Varsom always comes with the original when you open it.
 
 **Nordic news, Norway first** is a choice under "News about" in the settings. The default is everywhere. With it, the top story, the four below it and the short ones are only from Norway, a section "Nordic" has up to four stories from the neighbouring countries, and all other news is behind one link, "Other world news". Nothing is dropped, and official warnings stay as they are. Plain rules choose the country of a story: its source first, then the publisher's section, then the places, companies and people that it names. They can be wrong. On 120 real stories that the rules had not been tuned on, 6 of 29 world stories stayed with the Norwegian news, and 2 of 78 stories from Norway or its neighbours were put with the world news. [More numbers](ROADMAP.md#known-problems)
 
@@ -41,7 +41,23 @@ The first screen looks like the front page of a newspaper and is meant to be rea
 ## Requirements
 
 - A Mac with Apple silicon, macOS 26 or later, and Apple Intelligence turned on with its model downloaded
-- Xcode 27 or later to build. The Command Line Tools alone are not enough, because they lack the framework's macro plugin.
+- Xcode 27 or later, only if you build the app yourself. The Command Line Tools alone are not enough, because they lack the framework's macro plugin.
+
+## Download
+
+1. Download `Deskling-<version>.zip` from the [latest release](https://github.com/Abtektas/Deskling/releases/latest) and unpack it.
+2. Move Deskling to the Applications folder and open it. macOS says that it could not check the app. Close that message.
+3. Open System Settings > Privacy & Security, scroll down to the message about Deskling and click "Open Anyway".
+
+The app is not notarized by Apple, because that needs a paid membership, so macOS warns about it. If you don't want to trust the file, build the app from source as described below.
+
+The file is built by GitHub from the code of the release, not on a private Mac. To see whether you have the same file, compare its SHA-256 with the one in the release notes:
+
+```bash
+shasum -a 256 ~/Downloads/Deskling-*.zip
+```
+
+There is no automatic update. To update, quit Deskling, download the new version and replace the old one. Your conversations and settings stay. macOS may ask for the permissions again, and for "Open Anyway".
 
 ## Build
 
@@ -49,6 +65,8 @@ The first screen looks like the front page of a newspaper and is meant to be rea
 git clone https://github.com/Abtektas/Deskling && cd Deskling
 ./scripts/build-app.sh && open build/Deskling.app
 ```
+
+To update, run `git pull` and build again.
 
 No developer account is needed: the build is signed ad hoc. With that signature macOS asks for permissions again after every changed build. To keep them, put the name or hash of your own signing identity in a file called `signing.local`, which git ignores.
 
