@@ -26,7 +26,7 @@ public struct BriefScreen: Sendable, Equatable {
 
         /// The position in `Brief.news`.
         public let id: Int
-        public var topic: NewsTopic?
+        public var section: NewsSection
         /// In the language the user chose, when there is a translation.
         public var shown: Words
         public var original: Words
@@ -44,14 +44,16 @@ public struct BriefScreen: Sendable, Equatable {
         public var link: URL?
         /// Only for a story from another Nordic country, when the user asked for Nordic news.
         public var country: NewsRegion?
-        public var isWarning: Bool { topic == .officialWarnings }
+        public var isWarning: Bool
     }
 
-    /// Stories under one heading on the page with all of them.
+    /// Stories under one heading.
     public struct Group: Sendable, Equatable, Identifiable {
-        public enum Heading: Hashable, Sendable { case onLand, atSea, cancelled, topic(NewsTopic), source(String, address: URL?), country(NewsRegion) }
+        public enum Heading: Hashable, Sendable { case onLand, atSea, cancelled, section(NewsSection) }
         public var id: Heading
         public var stories: [Story]
+        /// The ones on the front page, without the lead. Empty for warnings, and when the lead is the only story.
+        public var card: [Story] = []
     }
 
     /// When the brief was made.
@@ -63,19 +65,11 @@ public struct BriefScreen: Sendable, Equatable {
     /// Reminders that have been overdue for longer than those listed.
     public let olderReminders: Int
     public let lead: Story?
-    /// Up to four, from different topics where possible.
-    public let grid: [Story]
-    public let inShort: [Story]
-    /// Up to four from the other Nordic countries. Empty unless the user asked for Nordic news, as are the next two.
-    public let nordic: [Story]
-    /// By source.
-    public let world: [Group]
-    public let worldCount: Int
     /// The most important one on land.
     public let alert: Story?
     public let alerts: [Group]
     public let alertCount: Int
-    /// Every story once: by topic, then the others by source.
+    /// Every story once, by section.
     public let stories: [Group]
     public let storyCount: Int
     public let hasTranslations: Bool
@@ -98,14 +92,14 @@ public struct BriefScreen: Sendable, Equatable {
             let original = Story.Words(title: line.title, text: line.text)
             let isNeeded = language == .english && line.isToTranslate(withNRK: translatesNRK)
             let place = area == .everywhere || line.topic == .officialWarnings ? .norway : line.place
-            let translated = isNeeded ? line.english.flatMap { english in english.title.map { Story.Words(title: $0, text: english.text) } } : nil
-            return Story(id: index, topic: line.topic, shown: translated ?? original, original: original,
+            let translated = isNeeded ? line.english.flatMap { english in english.title.map { Story.Words(title: $0, text: english.text ?? line.text) } } : nil
+            return Story(id: index, section: line.section(in: area), shown: translated ?? original, original: original,
                          translation: translated != nil ? .translated : isNeeded ? .missing : .notNeeded,
                          source: BriefSource.plainLabel(line.source, at: line.address),
                          sources: [BriefSource.shortLabel(line.source, at: line.address)] + (line.others ?? []).map { BriefSource.shortLabel($0.source, at: $0.address) },
                          others: line.others ?? [],
                          age: line.date.flatMap { Self.age(from: $0, to: brief.date) }, link: line.link,
-                         country: NewsRegion.neighbours.contains(place) ? place : nil)
+                         country: NewsRegion.neighbours.contains(place) ? place : nil, isWarning: line.topic == .officialWarnings)
         }
         for (index, line) in brief.news.enumerated() {
             guard let first = line.under, all.indices.contains(first), brief.news[first].under == nil else { continue }
@@ -123,31 +117,11 @@ public struct BriefScreen: Sendable, Equatable {
         overdue = Self.merged(brief.overdue) { .overdue(Calendar.current.startOfDay(for: $0.due)) }
         olderReminders = brief.olderReminders
         lead = overview.lead.map { all[$0] }
-        grid = overview.grid.map { all[$0] }
-        inShort = overview.inShort.map { all[$0] }
-        nordic = overview.nordic.map { all[$0] }
         alert = overview.alertsOnLand.first.map { all[$0] }
         alerts = [group(.onLand, overview.alertsOnLand), group(.atSea, overview.alertsAtSea), group(.cancelled, overview.alertsCancelled)].compactMap(\.self)
         alertCount = all.count(where: \.isWarning)
-        let newest = brief.news.indices.filter { !all[$0].isWarning && brief.news[$0].under == nil }
-            .sorted { (brief.news[$1].date ?? .distantPast, $0) < (brief.news[$0].date ?? .distantPast, $1) }
-        /// By address, so that a source cannot put its stories under the heading of another one.
-        func bySource(_ lines: [Int]) -> [Group] {
-            let bySource = Dictionary(grouping: lines) { brief.news[$0].sourceID }
-            return bySource.values.compactMap { $0.min() }.sorted().compactMap { first in
-                let line = brief.news[first]
-                return group(.source(BriefSource.label(line.source, at: line.address), address: line.address), bySource[line.sourceID] ?? [])
-            }
-        }
-        let isAbroad = brief.news.map { area != .everywhere && $0.topic != .officialWarnings && $0.place == .world }
-        let abroad = newest.filter { isAbroad[$0] }
-        let atHome = newest.filter { all[$0].country == nil && !isAbroad[$0] }
-        stories = NewsTopic.allCases.compactMap { topic in group(.topic(topic), atHome.filter { all[$0].topic == topic }) }
-            + bySource(atHome.filter { all[$0].topic == nil })
-            + NewsRegion.neighbours.compactMap { region in group(.country(region), newest.filter { all[$0].country == region }) }
-        world = bySource(abroad)
-        worldCount = abroad.count
-        storyCount = newest.count - abroad.count
+        stories = overview.cards.map { card in Group(id: .section(card.section), stories: card.stories.map { all[$0] }, card: card.shown.map { all[$0] }) }
+        storyCount = stories.reduce(0) { $0 + $1.stories.count }
         hasTranslations = all.contains { $0.translation == .translated }
         let failures = BriefSource.warnings.map(\.failure)
         alertProblems = brief.problems.filter(failures.contains)
@@ -169,6 +143,7 @@ public struct BriefScreen: Sendable, Equatable {
             (todo, String(localized: "1 reminder"), String(localized: "\(todo) reminders")),
             (warnings, String(localized: "1 warning"), String(localized: "\(warnings) warnings")),
             (storyCount, String(localized: "1 story"), String(localized: "\(storyCount) stories")),
+            (earlierLeftOut, String(localized: "1 earlier story left out"), String(localized: "\(earlierLeftOut) earlier stories left out")),
         ].filter { $0.0 > 0 }.map { $0.0 == 1 ? $0.1 : $0.2 }.joined(separator: " · ")
     }
 

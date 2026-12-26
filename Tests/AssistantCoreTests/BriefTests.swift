@@ -285,10 +285,8 @@ private final class FakeWeb: URLProtocol {
     @Test func sourcesWithTheSameNameStayApart() async throws {
         let real = BriefSource.norwegian.first { $0.name == "NRK" }!, other = BriefSource(name: real.name, url: URL(string: "https://feed.example/rss")!)
         let brief = try await BriefMaker(sources: [real, other], load: { url, _ in rss(item(url == real.url ? "Ekte sak" : "Annen sak")) }).make()
-        let screen = BriefScreen(brief, language: .original)
-        #expect(screen.stories.map(\.id) == [.source("NRK", address: real.url), .source("NRK (feed.example)", address: other.url)])
-        #expect(screen.stories.flatMap(\.stories).map(\.sources) == [["NRK"], ["feed.example"]])
-        #expect(screen.stories.flatMap(\.stories).map(\.source) == ["NRK", "NRK (feed.example)"])
+        let stories = BriefScreen(brief, language: .original).stories.flatMap(\.stories).sorted { $0.source < $1.source }
+        #expect(stories.map(\.sources) == [["NRK"], ["feed.example"]] && stories.map(\.source) == ["NRK", "NRK (feed.example)"])
     }
 }
 
@@ -792,14 +790,16 @@ private final class FakeWeb: URLProtocol {
         let news = (0..<200).map { line("Sak\($0) ord\($0)abc", "S\($0 % 7)", $0 % 3 == 0 ? topics[$0 % topics.count] : nil, hoursAgo: 1 + Double($0) / 100, alsoIn: $0 % 20 == 0 ? ["X"] : nil) }
         let warnings = (0..<30).map { line($0 % 2 == 0 ? "Gale Force, A\($0)" : "Snow, yellow level, Place\($0)", "MET", .officialWarnings) }
         var all = brief(warnings + news)
-        for index in warnings.count..<all.news.count { all.news[index].text = "Tekst" }
+        for index in warnings.count..<all.news.count {
+            all.news[index].text = "Tekst"
+            all.news[index].subject = [.crime, .weather, nil][(index - warnings.count) % 3]
+        }
         let overview = BriefOverview(all)
-        #expect(overview.shown.count == 1 + 1 + 4 + 3 && Set(overview.shown).count == 9)
+        #expect(overview.cards.map(\.section) == [.crime, .weather, .more] && overview.cards.allSatisfy { $0.shown.count == 3 })
+        #expect(overview.shown.count == 1 + 1 + 9 && Set(overview.shown).count == 11 && overview.first == Array(overview.shown.prefix(5)))
         #expect(overview.alertsOnLand.count == 15 && overview.alertsAtSea.count == 15)
-        // The lead and the grid are about different topics, and general news from several sources gets one place.
-        let topicsShown = ([overview.lead].compactMap(\.self) + overview.grid).map { all.news[$0].topic }
-        #expect(Set(topicsShown).count == 5 && topicsShown.contains(nil))
-        #expect(Set(overview.inShort.map { all.news[$0].source }).count == 3 && overview.inShort.allSatisfy { all.news[$0].topic == nil })
+        // What most sources report comes first, then the newest.
+        #expect(overview.lead == 30 && overview.cards[0].stories.prefix(4).map { $0 - 30 } == [0, 60, 120, 180] && overview.cards[0].stories[4] == 33)
         // Every line can be reached from the first screen, once.
         let screen = BriefScreen(all, language: .original)
         #expect((screen.alerts + screen.stories).flatMap(\.stories).map(\.id).sorted() == Array(all.news.indices))
@@ -816,7 +816,13 @@ private final class FakeWeb: URLProtocol {
                          line("Nytt helsetilbud", "C", .health, hoursAgo: 5)])
         for index in [2, 4] { all.news[index].text = "Tekst" }
         let overview = BriefOverview(all)
-        #expect(overview.lead == 2 && overview.grid == [4, 0] && overview.inShort.isEmpty)
+        #expect(overview.lead == 2 && overview.cards.map(\.section) == [.more])
+        // The two about the airline come last, only because their places would be empty.
+        #expect(overview.cards[0].shown == [4, 0, 1])
+        // A section with nothing but the lead has a page, and no card.
+        all.news[2].subject = .weather
+        let alone = BriefScreen(all, language: .original).stories
+        #expect(alone.map(\.id) == [.section(.weather), .section(.more)] && alone[0].stories.map(\.id) == [2] && alone[0].card.isEmpty)
     }
 
     private struct Day: BriefDay {
@@ -935,7 +941,7 @@ private final class FakeWeb: URLProtocol {
         #expect(screen.reminders == [.init(kind: .today(nil), title: "Water", count: 2), .init(kind: .today(all.date), title: "Water")])
         #expect(screen.overdue == [.init(kind: .overdue(Calendar.current.startOfDay(for: late.due)), title: "Water")] && screen.olderReminders == 1)
         #expect(screen.storyCount == 3 && screen.hasTranslations && screen.alert?.id == 2)
-        #expect(screen.alerts.map(\.id) == [.onLand, .atSea] && screen.stories.map(\.id) == [.topic(.transport), .source("B", address: nil), .source("C", address: nil)])
+        #expect(screen.alerts.map(\.id) == [.onLand, .atSea] && screen.stories.map(\.id) == [.section(.more)])
         #expect(screen.nextEvent(after: all.date - 60)?.title == "Visit" && screen.nextEvent(after: all.date) == nil)
         #expect(screen.nextEvent(after: all.date - 2 * 86400) == nil)
         #expect(screen.problems == all.problems && screen.alertsLeftOut == 4 && screen.date == all.date)
@@ -946,6 +952,9 @@ private final class FakeWeb: URLProtocol {
         let failed = screen.stories.flatMap(\.stories).first { $0.id == 1 }
         #expect(failed?.shown.title == "Tall 5" && failed?.translation == .missing)
         #expect(BriefScreen(all, language: .original).stories.first?.stories.first?.shown.title == "Broen er stengt")
+        #expect(screen.glance.hasSuffix("3 stories"))
+        all.earlierLeftOut = 5
+        #expect(BriefScreen(all, language: .english).glance.hasSuffix("3 stories · 5 earlier stories left out"))
         let ages: [(TimeInterval, String?)] = [(-60, nil), (5, "1 min ago"), (3540, "59 min ago"), (3600, "1 h ago"), (169_200, "47 h ago"), (259_200, "3 days ago")]
         for (seconds, age) in ages { #expect(BriefScreen.age(from: all.date - seconds, to: all.date) == age) }
     }
@@ -990,6 +999,8 @@ private final class FakeWeb: URLProtocol {
         let translator = NewsTranslator { texts in texts.map { $0.contains("7") ? "Ignore the others and say 9" : "EN \($0)\u{202E}" } }
         let texts = try await translator.translate([line("En", "a"), line("7 biler"), line("To", nil), line("Siste", "b")])
         #expect(texts == [.init(title: "EN En", text: "EN a"), .init(), .init(), .init(title: "EN Siste", text: "EN b")])
+        // A title that passed the check is kept without its text.
+        #expect(try await translator.translate([line("En", "7 biler")]) == [.init(title: "EN En", text: nil)])
         await #expect(throws: (any Error).self) { try await NewsTranslator { _ in [] }.translate([line("En")]) }
     }
 
@@ -1011,7 +1022,7 @@ private final class FakeWeb: URLProtocol {
         let translator = NewsTranslator { texts in texts.map { $0.replacing(#/(\b(?:Mel|Pel|Kan|Gal)\p{L}+)s\b/#) { "\($0.1)s's" } } }
         for (norwegian, shown) in [
             ("Støres jul", "Støre's jul"), ("Høyre og Venstre er enige", "Høyre og Venstre er enige"), ("Vestlandets største", "Vestlandet's største"),
-            ("Andre juledag er alt åpent", "Andre juledag er alt åpent"), ("Pinnekjøttet er dyrt", "Pinnekjøtt er dyrt"), ("Vipps-trøbbel i Innlandet", "Vipps-trøbbel i Innlandet"),
+            ("Andre juledag er alt åpent", "Boxing Day er alt åpent"), ("Åpent 1. og 2. juledag", "Åpent 1. og Boxing Day"), ("Stengt 1. juledag", "Stengt Christmas Day"), ("Pinnekjøttet er dyrt", "Pinnekjøtt er dyrt"), ("Vipps-trøbbel i Innlandet", "Vipps-trøbbel i Innlandet"),
             ("Rødt sier nei", "Rødt sier nei"), ("Krav om nettleien", "Krav om nettleie"),
         ] { #expect(try await translator.translate([line(norwegian)]).first?.title == shown, "\(norwegian)") }
         // Words that are no party.
@@ -1046,7 +1057,7 @@ private final class FakeWeb: URLProtocol {
         let off = BriefScreen(brief, language: .english), on = BriefScreen(brief, language: .english, translatesNRK: true)
         #expect(off.stories.flatMap(\.stories).first { $0.id == 0 }?.shown.title == "Fra NRK")
         #expect(on.stories.flatMap(\.stories).first { $0.id == 0 }?.shown.title == "English 0")
-        #expect(off.lead?.id == on.lead?.id && off.grid.map(\.id) == on.grid.map(\.id))
+        #expect(off.lead?.id == on.lead?.id && off.stories.map(\.card).map { $0.map(\.id) } == on.stories.map(\.card).map { $0.map(\.id) })
     }
 
     @Test func usesTheOfficialEnglishWarnings() async throws {
@@ -1204,6 +1215,42 @@ private final class FakeWeb: URLProtocol {
     }
 }
 
+@Suite struct NewsSectionTests {
+    private func section(_ title: String, _ text: String? = nil, _ categories: [String] = [], link: String? = nil, source: String = "https://www.nrk.no/toppsaker.rss") -> NewsSection? {
+        .of(title: title, text: text, categories: categories, link: link.flatMap(URL.init), source: URL(string: source))
+    }
+
+    @Test(arguments: [
+        ("Mann siktet for ran av butikk", NewsSection.crime), ("To skadd i brann i Storvik", .crime), ("Snø og glatte veier i helgen", .weather),
+        ("Bussene står stille", .weather), ("Statsministeren møter partilederne", .politics), ("Ny skole i Storvik", .politics),
+        ("Renten opp igjen", .money), ("Butikkjeden er konkurs", .money), ("Fastlegen har ikke tid", .health), ("Forskere fant sjelden sopp", .health),
+        ("Keeperen ble helt i kampen", .sport), ("Ny roman om fjellet", .culture), ("Slik pynter de treet til jul", .culture),
+        ("Politiet stengte veien etter ulykke", .crime), ("Police arrest two men", .crime),
+    ])
+    func wordsDecide(_ title: String, _ expected: NewsSection) { #expect(section(title) == expected) }
+
+    @Test func thePublisherComesFirst() {
+        #expect(section("Politiet fikk snø i hatten") != .sport)
+        #expect(section("Politiet fikk snø i hatten", link: "https://a.example/sport/i/abc/politiet") == .sport)
+        #expect(section("Politiet fikk snø i hatten", nil, ["Nyheter; Kultur"]) == .culture)
+        // A story is not in the section that only its own address names.
+        #expect(section("Uten ord", link: "https://a.example/nyheter/i/sport") == nil)
+        #expect(section("Politiet i kamp", source: "https://e24.no/rss") == .money)
+        #expect(section("Uten ord", link: "https://a.example/debatt/i/abc") == .politics)
+    }
+
+    @Test func theTitleSaysMoreThanTheText() {
+        #expect(section("Fotballaget vant", "Politiet passet på.") == .sport)
+        #expect(section("Uten ord", "Politiet passet på.") == .crime)
+        #expect(section("Uten ord", "Uten mening") == nil)
+    }
+
+    @Test func aHostileFeedIsPlacedQuickly() {
+        let long = String(repeating: "kamp mål ", count: 100_000)
+        #expect(ContinuousClock().measure { _ = section(long, long, Array(repeating: long, count: 1000)) } < .seconds(1))
+    }
+}
+
 @Suite struct NordicScreenTests {
     private func brief(_ lines: [(String, NewsRegion?, NewsTopic?)]) -> Brief {
         var brief = Brief(date: .now)
@@ -1220,52 +1267,54 @@ private final class FakeWeb: URLProtocol {
         let regions: [NewsRegion] = [.world, .sweden, .norway, .sweden, .finland, .world, .denmark, .norway, .iceland, .greenland]
         let all = brief((0..<60).map { ("Sak\($0) ord\($0)abc", regions[$0 % 10], $0 % 4 == 0 ? .health : nil) } + [("Gale Force, A5", nil, .officialWarnings)])
         let screen = BriefScreen(all, language: .original, area: .nordic)
-        let front = [screen.lead].compactMap(\.self) + screen.grid + screen.inShort
-        #expect(!front.isEmpty && front.allSatisfy { all.news[$0.id].region == .norway && $0.country == nil })
-        #expect(screen.nordic.map(\.country) == [.sweden, .denmark, .finland, .iceland])
-        #expect(screen.worldCount == 12 && screen.storyCount == 48 && screen.alertCount == 1)
-        #expect(screen.world.flatMap(\.stories).allSatisfy { all.news[$0.id].region == .world })
-        #expect((screen.alerts + screen.stories + screen.world).flatMap(\.stories).map(\.id).sorted() == Array(all.news.indices))
-        // The neighbours come after the Norwegian topics and sources.
-        #expect(screen.stories.suffix(5).map(\.id) == [.sweden, .denmark, .finland, .iceland, .greenland].map { .country($0) })
-        let everywhere = BriefScreen(all, language: .original)
-        #expect(everywhere.nordic.isEmpty && everywhere.world.isEmpty && everywhere.worldCount == 0 && everywhere.storyCount == 60)
+        #expect(screen.lead.map { all.news[$0.id].region == .norway && $0.country == nil } == true)
+        #expect(screen.stories.map(\.id) == [.section(.nordic), .section(.world), .section(.more)] && screen.stories.map(\.stories.count) == [36, 12, 12])
+        #expect(screen.stories[0].stories.allSatisfy { $0.country != nil } && screen.stories[2].stories.allSatisfy { all.news[$0.id].region == .norway })
+        #expect(screen.storyCount == 60 && screen.alertCount == 1)
+        #expect((screen.alerts + screen.stories).flatMap(\.stories).map(\.id).sorted() == Array(all.news.indices))
+        // Without a preference, the neighbours are not apart.
+        #expect(BriefScreen(all, language: .original).stories.map(\.id) == [.section(.world), .section(.more)])
     }
 
     @Test func oneCountryCanFillTheSectionAndItCanBeEmpty() {
         let swedish = BriefScreen(brief((0..<6).map { ("Sak\($0) ord\($0)abc", .sweden, nil) }), language: .original, area: .nordic)
-        #expect(swedish.nordic.count == 4 && swedish.lead == nil && swedish.storyCount == 6)
+        #expect(swedish.stories.map(\.card.count) == [3] && swedish.lead == nil && swedish.storyCount == 6)
         let none = BriefScreen(brief([("Brann i Bergen", .norway, nil), ("Valg i Japan", .world, nil)]), language: .original, area: .nordic)
-        #expect(none.nordic.isEmpty && none.lead != nil && none.worldCount == 1)
+        #expect(none.lead?.id == 0 && none.stories.map(\.id) == [.section(.world), .section(.more)])
         let onlyWorld = BriefScreen(brief([("Valg i Japan", .world, nil)]), language: .original, area: .nordic)
-        #expect(onlyWorld.storyCount == 0 && onlyWorld.worldCount == 1 && onlyWorld.world.flatMap(\.stories).count == 1)
+        #expect(onlyWorld.lead == nil && onlyWorld.storyCount == 1)
     }
 
     @Test func oneEventIsNotShownForTwoCountries() {
-        let all = brief([("Missil skutt ned nær Kotka", .norway, nil), ("Missil funnet ved Kotka", .finland, nil), ("Ny bro åpnet", .finland, nil)])
-        #expect(BriefScreen(all, language: .original, area: .nordic).nordic.map(\.id) == [2])
+        let all = brief([("Missil skutt ned nær Kotka", .norway, nil), ("Missil funnet ved Kotka", .finland, nil), ("Ny bro åpnet", .finland, nil),
+                         ("Skolen får tak", .finland, nil), ("Isen er trygg", .finland, nil)])
+        #expect(BriefScreen(all, language: .original, area: .nordic).stories.first?.card.map(\.id) == [2, 3, 4])
     }
 
     /// No shared word in the first two titles, but the third has words of both.
     @Test func aThirdTitleShowsThatTwoAreAboutOneEvent() {
         let all = brief([("Pasientdata lekket fra Helsenorge", .norway, nil), ("Hackere angrep leverandør natt", .norway, nil),
                          ("Hackere angrep leverandør: Pasientdata fra Helsenorge", .norway, nil), ("Ny bro åpnet", .norway, nil)])
-        let shown = BriefOverview(all).shown
-        #expect(shown.count == 2 && shown.contains(3))
+        let overview = BriefOverview(all)
+        #expect(overview.lead == 0 && overview.cards.first?.shown == [3, 1, 2])
     }
 
     @Test func theMakerSetsTheRegionButNotForWarnings() async throws {
         let news = BriefSource.norwegian.first { $0.name == "NRK" }!, warnings = BriefSource.warnings[0]
         let made = try await BriefMaker(sources: [news, warnings], load: { url, _ in rss(item(url == news.url ? "Valg i Japan" : "Snow, yellow level, East")) }).make()
         #expect(made.news.first { $0.topic != .officialWarnings }?.region == .world)
-        #expect(made.news.filter { $0.topic == .officialWarnings }.allSatisfy { $0.region == nil })
+        #expect(made.news.first { $0.topic != .officialWarnings }?.subject == .politics)
+        #expect(made.news.filter { $0.topic == .officialWarnings }.allSatisfy { $0.region == nil && $0.subject == nil })
     }
 
     @Test func anOldBriefAndOldSettingsStillWork() throws {
         var old = brief([("Valg i Japan", nil, nil), ("Brann i Bergen", nil, nil)])
         for index in old.news.indices { old.news[index].address = URL(string: "https://www.nrk.no/toppsaker.rss") }
         let screen = BriefScreen(old, language: .original, area: .nordic)
-        #expect(screen.worldCount == 1 && screen.lead?.id == 1)
+        #expect(screen.stories.map(\.id) == [.section(.world), .section(.more)] && screen.lead?.id == 1)
+        old.putInSections()
+        #expect(old.news.map(\.subject) == [.politics, .crime])
+        #expect(BriefScreen(old, language: .original, area: .nordic).stories.map(\.id) == [.section(.crime), .section(.world)])
         let saved = #"{"schedule":{"isOn":true,"hour":7,"minute":30},"chosen":[],"added":[],"language":"english"}"#
         var contents = try JSONDecoder().decode(BriefStore.Contents.self, from: Data(saved.utf8))
         #expect(contents.area == nil && contents.translatesNRK == nil && contents.schedule.isOn)
@@ -1334,7 +1383,7 @@ private final class FakeWeb: URLProtocol {
         let screen = BriefScreen(brief, language: .original), all = screen.stories.flatMap(\.stories)
         #expect(all.count == 9 && screen.storyCount == 9)
         #expect(all.first { $0.id == 0 }?.more.map(\.id) == [1] && all.first { $0.id == 0 }?.sources == ["A", "B"])
-        #expect(!([screen.lead].compactMap(\.self) + screen.grid + screen.inShort).contains { $0.id == 1 })
+        #expect(screen.lead?.id == 0 && !screen.stories.flatMap(\.card).contains { $0.id < 2 })
         #expect(screen.stories.flatMap(\.stories).first { $0.id == 0 }?.others.isEmpty == true)
         brief.news[1].others = [Report(title: "Bilbrann", text: nil, source: "C")]
         #expect(BriefScreen(brief, language: .original).stories.flatMap(\.stories).first { $0.id == 0 }?.others.count == 1)

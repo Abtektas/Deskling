@@ -19,7 +19,7 @@ struct BriefView: View {
                 }
             }
             .navigationDestination(for: BriefPart.self) { part in
-                if let screen { BriefPartPage(part: part, screen: screen).navigationTitle("Morning Brief") }
+                if let screen { BriefPartPage(part: part, screen: screen) { path = [] }.navigationTitle("Morning Brief") }
             }
             .navigationTitle("Morning Brief")
         }
@@ -126,7 +126,7 @@ struct BriefSettingsView: View {
                     }
                 } footer: {
                     if runner.area == .nordic {
-                        Text("Other world news gets a page of its own, linked at the foot of the brief. Simple rules choose the country of a story, by its source, its section and the places it names, and they can be wrong.")
+                        Text("News from the neighbours and from the rest of the world gets a card of its own, after the Norwegian news. Simple rules choose the country of a story, by its source, its section and the places it names, and they can be wrong.")
                             .foregroundStyle(.secondary)
                     }
                 }

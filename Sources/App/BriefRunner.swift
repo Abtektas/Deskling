@@ -34,6 +34,7 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
         // Version 1.0.0 kept no memory. Its last brief is the start of one.
         if memory.stories.isEmpty, let latest = contents.latest { memory.add(latest) }
         contents.latest?.putReportsTogether()
+        contents.latest?.putInSections()
         (self.contents, self.memory) = (contents, memory)
         super.init()
         UNUserNotificationCenter.current().delegate = self
@@ -206,8 +207,8 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
             return error as? FeedError != .noConnection
         }
         if language == .english {
-            // Only the first screen, so that the brief does not have to wait for everything.
-            for part in NewsTranslator.parts(of: brief, lines: BriefOverview(brief, area: area).shown, withNRK: translatesNRK) {
+            // Only what is seen first, so that the brief does not have to wait for everything.
+            for part in NewsTranslator.parts(of: brief, lines: BriefOverview(brief, area: area).first, withNRK: translatesNRK) {
                 guard let texts = try? await NewsTranslator().translate(part.map { brief.news[$0] }) else { break }
                 for (line, text) in zip(part, texts) { brief.news[line].english = text }
             }

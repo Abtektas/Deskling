@@ -14,7 +14,7 @@ public struct TranslatedText: Codable, Sendable, Equatable {
     public var text: String?
 }
 
-/// Norwegian terms that stay as they are, because their translation says something else. Only terms that were seen to go wrong.
+/// Norwegian terms that are kept from the translation, because it says something else. Only terms that were seen to go wrong.
 enum KeptTerm: String, CaseIterable {
     /// The state's fixed electricity price, which became "Norway Prize".
     case norgespris = "Norgespris"
@@ -22,6 +22,8 @@ enum KeptTerm: String, CaseIterable {
     case nettleie = "nettleie"
     /// 23 December, which became "Christmas Eve".
     case lilleJulaften = "lille julaften"
+    /// 25 December, which became "Christmas Eve" as well.
+    case førsteJuledag = "første juledag"
     /// 26 December, which became "Christmas Eve" too.
     case andreJuledag = "andre juledag"
     /// The payment app, which became "Tip" or was lost.
@@ -39,12 +41,22 @@ enum KeptTerm: String, CaseIterable {
     /// The boy of the folk tales, who became "The Little Mermaid".
     case askeladden = "Askeladden"
 
+    /// What the reader sees. The two days have an English name that is exact.
+    private var shown: String {
+        switch self {
+        case .førsteJuledag: "Christmas Day"
+        case .andreJuledag: "Boxing Day"
+        default: rawValue
+        }
+    }
+
     /// The translation leaves an unknown name alone. Quotation marks and tags did not help.
     private var name: String {
         switch self {
         case .norgespris: "Zorvex"
         case .nettleie: "Zorvun"
         case .lilleJulaften: "Zorvil"
+        case .førsteJuledag: "Zorvek"
         case .andreJuledag: "Zorvan"
         case .vipps: "Tavrix"
         case .støre: "Melvox"
@@ -68,7 +80,7 @@ enum KeptTerm: String, CaseIterable {
         case .norgespris: #"(?i)\bnorgespris(en)?(s?)\b"#
         case .nettleie: #"(?i)\bnettleie(n)?(s?)\b"#
         case .pinnekjøtt: #"(?i)\bpinnekjøtt(et)?(s?)\b"#
-        case .lilleJulaften, .andreJuledag: "(?i)\\b\(rawValue)(en)?(s?)\\b"
+        case .lilleJulaften, .førsteJuledag, .andreJuledag: "(?i)\\b\(rawValue)(en)?(s?)\\b"
         // A capital letter alone does not tell the party from the colour.
         case .rødt: #"\bRødt()(s?)\b(?! (nivå|lys|kort|kjøtt|farevarsel|kors|flagg)\b)"#
         default: "\\b\(rawValue)()(s?)\\b"
@@ -77,6 +89,11 @@ enum KeptTerm: String, CaseIterable {
 
     /// A house with several flats, which became a "four-bedroom" one. A similar word is translated well.
     private static let similar = [(#"\bflermannsbolig(en|er|ene)?\b"#, "boligblokk$1"), (#"\bFlermannsbolig(en|er|ene)?\b"#, "Boligblokk$1")]
+
+    /// "2. juledag" is the same day as "andre juledag", and its number would be missed by the check.
+    static func spellingOutDays(in text: String) -> String {
+        [("1", "første"), ("2", "andre")].reduce(text) { $0.replacingOccurrences(of: "(?i)\\b\($1.0)\\.? (?=juledag)", with: $1.1 + " ", options: .regularExpression) }
+    }
 
     static func hide(in text: String) -> String {
         let text = similar.reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) }
@@ -91,8 +108,8 @@ enum KeptTerm: String, CaseIterable {
             guard text.contains(term.name) else { return nil }
             let isFirst = text.hasPrefix(term.name)
             // "Zorvexs's" and "Zorvexs" are both possible for a term with an "s" that shows possession.
-            text = text.replacingOccurrences(of: "\(term.name)(s['’]s|s|['’]s)\\b", with: "\(term.rawValue)'s", options: .regularExpression)
-            text.replace(term.name, with: term.rawValue)
+            text = text.replacingOccurrences(of: "\(term.name)(s['’]s|s|['’]s)\\b", with: "\(term.shown)'s", options: .regularExpression)
+            text.replace(term.name, with: term.shown)
             if isFirst { text = text.prefix(1).uppercased() + text.dropFirst() }
         }
         return text
@@ -148,7 +165,7 @@ public struct NewsTranslator: Sendable {
     }
 
     public func translate(_ lines: [NewsLine]) async throws -> [TranslatedText] {
-        let texts = lines.flatMap { [$0.title, $0.text ?? ""] }
+        let texts = lines.flatMap { [$0.title, $0.text ?? ""] }.map(KeptTerm.spellingOutDays)
         let sent = texts.filter { !$0.isEmpty }.map(KeptTerm.hide)
         let answers = try await translate(sent)
         try Task.checkCancellation()
@@ -158,8 +175,10 @@ public struct NewsTranslator: Sendable {
         let results = texts.map { $0.isEmpty ? "" : KeptTerm.restore(WebText.cleaned(rest.removeFirst()), for: $0) ?? "" }
         return lines.indices.map { line in
             let own = line * 2...line * 2 + 1
-            guard own.allSatisfy({ Self.isPlausible(results[$0], for: texts[$0]) }) else { return TranslatedText() }
-            return TranslatedText(title: results[own.lowerBound], text: results[own.upperBound].isEmpty ? nil : results[own.upperBound])
+            guard Self.isPlausible(results[own.lowerBound], for: texts[own.lowerBound]) else { return TranslatedText() }
+            // A title that can be read is worth having, even when its text stays Norwegian.
+            let text = results[own.upperBound]
+            return TranslatedText(title: results[own.lowerBound], text: text.isEmpty || !Self.isPlausible(text, for: texts[own.upperBound]) ? nil : text)
         }
     }
 

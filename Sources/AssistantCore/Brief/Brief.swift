@@ -31,11 +31,23 @@ public struct NewsLine: Codable, Sendable, Equatable {
     public var english: TranslatedText?
     /// Nil in a brief saved by an earlier version, and for official warnings.
     public var region: NewsRegion?
+    /// What it is about, see `NewsSection`. Nil when nothing tells, and in a brief saved by an earlier version.
+    public var subject: NewsSection?
     /// The place in `Brief.news` of the first story about the same event, see `NewsGroups`. Nil when this one stands alone or is the first.
     public var under: Int?
 
     /// Without the publisher's section for a brief of an earlier version, which did not keep it.
     var place: NewsRegion { region ?? .of(title: title, text: text, link: link, source: address) }
+
+    /// Where the story stands in the brief.
+    func section(in area: NewsArea) -> NewsSection {
+        switch place {
+        case .world where area == .nordic: .world
+        case .norway: subject ?? .more
+        case .world: subject ?? .world
+        default: area == .nordic ? .nordic : subject ?? .more
+        }
+    }
 
     var sourceID: String { address?.absoluteString ?? source }
 }
@@ -273,7 +285,10 @@ public struct BriefMaker: Sendable {
                 line.topic = isWarning ? .officialWarnings : NewsTopic.of(title: item.title)
                 line.date = item.date
                 line.isNorwegian = BriefSource.inNorwegian.contains(source) && !isEnglish(source)
-                if !isWarning { line.region = .of(title: item.title, text: item.text, categories: item.categories, link: item.link, source: source.url) }
+                if !isWarning {
+                    line.region = .of(title: item.title, text: item.text, categories: item.categories, link: item.link, source: source.url)
+                    line.subject = .of(title: item.title, text: item.text, categories: item.categories, link: item.link, source: source.url, topic: line.topic)
+                }
                 brief.news.append(line)
             }
         }
