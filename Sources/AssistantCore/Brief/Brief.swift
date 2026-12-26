@@ -31,6 +31,8 @@ public struct NewsLine: Codable, Sendable, Equatable {
     public var english: TranslatedText?
     /// Nil in a brief saved by an earlier version, and for official warnings.
     public var region: NewsRegion?
+    /// The place in `Brief.news` of the first story about the same event, see `NewsGroups`. Nil when this one stands alone or is the first.
+    public var under: Int?
 
     /// Without the publisher's section for a brief of an earlier version, which did not keep it.
     var place: NewsRegion { region ?? .of(title: title, text: text, link: link, source: address) }
@@ -98,12 +100,14 @@ public struct Brief: Codable, Sendable, Equatable {
     public var warningsElsewhere: Int?
     /// The warning sources, when all of them were read and none had a warning for the county.
     public var noWarningsFrom: [String]?
+    /// How many stories were left out because a brief of an earlier day had them.
+    public var earlierLeftOut: Int?
 
     /// A shared calendar or list can hold any number, with titles of any length.
     static let maxEvents = 200, maxReminders = 200, maxTitle = 300
 
     /// Without the day. Older files that hold it can still be read.
-    private enum CodingKeys: CodingKey { case date, news, problems, warningsLeftOut, county, warningsElsewhere, noWarningsFrom }
+    private enum CodingKeys: CodingKey { case date, news, problems, warningsLeftOut, county, warningsElsewhere, noWarningsFrom, earlierLeftOut }
 
     /// Reads the day of the brief again, also after a restart.
     public mutating func readDay(from day: any BriefDay = SystemBriefDay()) async {
@@ -176,6 +180,11 @@ public struct BriefMaker: Sendable {
     /// A part that fails is reported in the brief, and the rest is still made. With `mustConnect` it throws
     /// `noConnection` instead when no source at all could be reached.
     public func make(now: Date = .now, mustConnect: Bool = false) async throws -> Brief {
+        try await make(now: now, mustConnect: mustConnect, without: BriefMemory()).brief
+    }
+
+    /// Leaves out what a brief of an earlier day had. `leftOut` is for `BriefMemory.add`.
+    public func make(now: Date = .now, mustConnect: Bool = false, without memory: BriefMemory) async throws -> (brief: Brief, leftOut: [BriefMemory.Story]) {
         var brief = Brief(date: now)
         await brief.readDay(from: day)
         let results = await inParallel(sources) { source -> Result<[FeedItem], any Error> in
@@ -201,6 +210,8 @@ public struct BriefMaker: Sendable {
         var needPage: [(line: Int, link: URL, feed: URL)] = []
         var leftOut = 0, elsewhere = 0
         var stories: [String: [Int]] = [:], reports: [Int: SameStory.Report] = [:], byWord: [String: [Int]] = [:]
+        var articles: [String: Int] = [:], earlier: [BriefMemory.Story] = []
+        let search = BriefMemory.Search(memory, before: now)
         for (source, items) in zip(sources, feeds) {
             guard var items else {
                 brief.problems.append(source.failure)
@@ -218,21 +229,32 @@ public struct BriefMaker: Sendable {
                 : recent(items, at: now)
             if isWarning { leftOut += items.count - recent.count }
             for item in recent {
+                // After the limits for a source, so that no older stories come up instead.
+                if !isWarning, var story = search.earlier(item, from: source.url) {
+                    story.seen = now
+                    earlier.append(story)
+                    // Under its own address too, which can differ.
+                    earlier.append(.init(title: item.title, text: item.text, source: source.url.absoluteString, link: item.link, day: story.day, seen: now, isRead: true))
+                    continue
+                }
+                let article = isWarning ? nil : ArticleLink.key(item.link)
                 let title = SameStory.comparable(item.title), report = SameStory.Report(title: item.title, text: item.text)
                 func isFromOthers(_ line: Int) -> Bool {
                     brief.news[line].address != source.url && brief.news[line].others?.contains { $0.address == source.url } != true
                 }
-                /// A title of three words or more that is the same, or else the first story with nearly the same words.
+                /// The same article, also twice in one source. Or a title of three words or more that is the same, or else the first story with nearly the same words.
                 func sameStory() -> Int? {
+                    if let article, let same = articles[article] { return same }
                     if report.keys.count >= 3, let same = stories[title]?.first(where: isFromOthers) { return same }
                     return Set(report.keys.flatMap { byWord[$0] ?? [] }).sorted().first { isFromOthers($0) && reports[$0]?.isSame(as: report) == true }
                 }
                 // Warnings for two places can have nearly the same title, so they are never merged.
-                // Two items of one source are two stories.
+                // Two articles of one source are two stories.
                 // Short titles such as "Live" are used for anything.
                 if !isWarning, let same = sameStory() {
                     brief.news[same].others = (brief.news[same].others ?? []) + [Report(
                         title: item.title, text: WebText.shown(item.text, title: item.title), source: source.name, address: source.url, link: item.link)]
+                    if let article { articles[article] = same }
                     continue
                 }
                 let text = WebText.shown(item.text, title: item.title)
@@ -241,6 +263,7 @@ public struct BriefMaker: Sendable {
                     needPage.append((brief.news.count, link, source.url))
                 }
                 if !isWarning {
+                    if let article { articles[article] = brief.news.count }
                     stories[title, default: []].append(brief.news.count)
                     reports[brief.news.count] = report
                     for word in report.keys { byWord[word, default: []].append(brief.news.count) }
@@ -280,7 +303,10 @@ public struct BriefMaker: Sendable {
         }
         brief.news = warnings.prefix(OfficialWarning.maxShown)
             + brief.news.filter { $0.topic != .officialWarnings }
-        return brief
+        brief.putReportsTogether()
+        // Each one was added under two addresses.
+        if !earlier.isEmpty { brief.earlierLeftOut = earlier.count / 2 }
+        return (brief, earlier)
     }
 
     /// MET Norway writes its warnings in English too, which is better than a translation.

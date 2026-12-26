@@ -370,6 +370,7 @@ struct BriefPage: View {
         if screen.alertCount == 0, screen.alertsLeftOut + screen.alertsElsewhere > 0 {
             notes.append(String(localized: "Warnings not shown: \(screen.alertsLeftOut) older, \(screen.alertsElsewhere) for other places."))
         }
+        if screen.earlierLeftOut > 0 { notes.append(BriefPartPage.earlierNote(screen)) }
         return notes + screen.problems
     }
 }
@@ -403,11 +404,21 @@ enum BriefPart: Hashable {
     }
 }
 
-/// All alerts or all stories, in one column.
+/// All alerts in one column, or all stories in a block for each topic, country or source.
 struct BriefPartPage: View {
     let part: BriefPart
     let screen: BriefScreen
     @Environment(\.textScale) private var scale
+    /// The blocks that show all of their stories.
+    @State private var opened: Set<BriefScreen.Group.Heading> = []
+
+    /// The way to a topic must not lead to its button at the top, which has the heading as its identity.
+    private struct Block: Hashable { let heading: BriefScreen.Group.Heading }
+
+    static func earlierNote(_ screen: BriefScreen) -> String {
+        String(localized: "Left out because an earlier brief had them: \(screen.earlierLeftOut).")
+    }
+
     private var groups: [BriefScreen.Group] {
         switch part {
         case .alerts: screen.alerts
@@ -417,41 +428,99 @@ struct BriefPartPage: View {
     }
 
     var body: some View {
-        ScrollViewReader { page in
-            PaperPage {
-                // Not lazy, because the way to a topic would be a guess while the stories before it have no height yet.
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(part.title).type(34, 40, .semibold, .serif).accessibilityAddTraits(.isHeader).padding(.top, 14).padding(.bottom, 14)
-                    if part != .alerts && groups.count > 1 {
-                        Lines {
-                            ForEach(groups) { group in
-                                PillButton(title: group.id.title, ink: group.id.ink, count: group.stories.count) {
-                                    withAnimation { page.scrollTo(group.id, anchor: .top) }
+        // Measured before the first layout, so that opening the page at a topic lands on its start.
+        GeometryReader { area in
+            ScrollViewReader { page in
+                PaperPage {
+                    // Not lazy, because the way to a topic would be a guess while the stories before it have no height yet.
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(part.title).type(34, 40, .semibold, .serif).accessibilityAddTraits(.isHeader).padding(.top, 14).padding(.bottom, 14)
+                        if part != .alerts && groups.count > 1 {
+                            Lines {
+                                ForEach(groups) { group in
+                                    PillButton(title: group.id.title, ink: group.id.ink, count: group.stories.count) {
+                                        withAnimation { page.scrollTo(Block(heading: group.id), anchor: .top) }
+                                    }
+                                    .accessibilityLabel(group.id.title).accessibilityValue(Text(group.stories.count, format: .number)).accessibilityHint("Scrolls to these stories")
                                 }
-                                .accessibilityLabel(group.id.title).accessibilityValue(Text(group.stories.count, format: .number)).accessibilityHint("Scrolls to these stories")
                             }
+                            .padding(.bottom, 24)
                         }
-                        .padding(.bottom, 24)
-                    }
-                    ForEach(groups) { group in
-                        VStack(alignment: .leading, spacing: 0) {
-                            SectionHeading(title: group.id.title, size: 20, count: group.stories.count, color: group.id.color, space: 0)
-                            ForEach(group.stories) { story in
-                                if story.id != group.stories.first?.id { Hairline().padding(.vertical, 14) }
-                                StoryButton(story: story, size: .list)
+                        if part != .alerts {
+                            VStack(spacing: 20) {
+                                ForEach(groups) { group in
+                                    StoryBlock(group: group, columns: area.size.width < BriefPage.narrow * scale ? 1 : 2, isOpen: opened.contains(group.id)) {
+                                        opened.formSymmetricDifference([group.id])
+                                    }
+                                    .id(Block(heading: group.id))
+                                }
                             }
+                            if screen.earlierLeftOut > 0 {
+                                Text(verbatim: Self.earlierNote(screen)).type(12, 16, .regular, .default, Paper.tertiary).padding(.top, 20)
+                            }
+                        } else {
+                            ForEach(groups) { group in
+                                VStack(alignment: .leading, spacing: 0) {
+                                    SectionHeading(title: group.id.title, size: 20, count: group.stories.count, color: group.id.color, space: 0)
+                                    ForEach(group.stories) { story in
+                                        if story.id != group.stories.first?.id { Hairline().padding(.vertical, 14) }
+                                        StoryButton(story: story, size: .list)
+                                    }
+                                }
+                                .padding(.bottom, group.id == groups.last?.id ? 0 : 40)
+                                .id(Block(heading: group.id))
+                            }
+                            AlertsLeftOut(screen: screen).padding(.top, 24)
                         }
-                        .padding(.bottom, group.id == groups.last?.id ? 0 : 40)
-                        .id(group.id)
                     }
-                    if part == .alerts { AlertsLeftOut(screen: screen).padding(.top, 24) }
+                    .frame(maxWidth: (part == .alerts ? 640 : 1040) * scale).padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: 640 * scale).padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: .infinity)
-            }
-            .onAppear {
-                if case .stories(let heading?) = part { page.scrollTo(heading, anchor: .top) }
+                .onAppear {
+                    if case .stories(let heading?) = part { page.scrollTo(Block(heading: heading), anchor: .top) }
+                }
             }
         }
+    }
+}
+
+/// The stories under one heading. Only the first one has its text, and long blocks open on request, so that the page is
+/// quick to look through.
+private struct StoryBlock: View {
+    /// The first one, and an even number for the two columns. One more is shown instead of a button for it.
+    private var shown: Int { group.stories.count == 6 ? 6 : 5 }
+    let group: BriefScreen.Group
+    let columns: Int
+    let isOpen: Bool
+    let toggle: () -> Void
+    @Environment(\.textScale) private var scale
+
+    var body: some View {
+        let ink = group.id.ink, rest = group.stories.prefix(isOpen ? .max : shown).dropFirst()
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                group.id.title.type(20, 26, .semibold, .serif, ink.color).accessibilityAddTraits(.isHeader)
+                Text(group.stories.count, format: .number).type(13, 26, .regular, .default, Paper.secondary).monospacedDigit()
+            }
+            .padding(.bottom, 10)
+            if let first = group.stories.first { StoryButton(story: first, size: .first).frame(maxWidth: 680 * scale, alignment: .leading) }
+            // Row by row, so that the order of time stays easy to follow.
+            ForEach(Array(stride(from: rest.startIndex, to: rest.endIndex, by: columns)), id: \.self) { start in
+                Hairline().padding(.vertical, 12)
+                HStack(alignment: .top, spacing: 32) {
+                    ForEach(start..<start + columns, id: \.self) { index in
+                        if index < rest.endIndex { StoryButton(story: rest[index], size: .headline) } else { Color.clear.frame(height: 1).accessibilityHidden(true) }
+                    }
+                }
+            }
+            if group.stories.count > shown {
+                PageLink(title: isOpen ? "Show fewer" : "Show all \(group.stories.count)", action: toggle).padding(.top, 16)
+            }
+        }
+        .padding(.horizontal, 20).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Paper.color(0xF6F3EB, 0x242220))
+        .overlay(alignment: .top) { Rectangle().fill(ink.color).frame(height: 3).accessibilityHidden(true) }
+        .clipShape(.rect(cornerRadius: 10))
+        .readTogether()
     }
 }
 
@@ -594,7 +663,7 @@ private struct Lines: Layout {
 
 /// A story in one of the sizes of the page. A click shows the whole text, the original and the link.
 private struct StoryButton: View {
-    enum Size { case lead, leadNarrow, grid, short, alert, list }
+    enum Size { case lead, leadNarrow, grid, short, alert, list, first, headline }
     let story: BriefScreen.Story
     let size: Size
     @Environment(\.textScale) private var scale
@@ -622,7 +691,9 @@ private struct StoryButton: View {
         case .lead, .leadNarrow:
             let isNarrow = size == .leadNarrow
             VStack(alignment: .leading, spacing: 0) {
-                title.type(isNarrow ? 34 : 44, isNarrow ? 38 : 48, .semibold, .serif).lineLimit(3).frame(maxWidth: 580 * scale, alignment: .leading)
+                title.type(isNarrow ? 34 : 44, isNarrow ? 38 : 48, .semibold, .serif).lineLimit(3)
+                    // Without this, a title of two lines was cut off after the first one.
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 580 * scale, alignment: .leading)
                 text?.type(18, 26, .regular, .serif, Paper.secondary).lineLimit(3).frame(maxWidth: 560 * scale, alignment: .leading).padding(.top, 12)
                 caption.padding(.top, 7)
             }
@@ -637,6 +708,17 @@ private struct StoryButton: View {
                 title.type(20, 25, .semibold, .serif).lineLimit(3)
                 text?.type(14, 20, .regular, .default, Paper.secondary).lineLimit(3).padding(.top, 6)
                 caption.padding(.top, 7)
+            }
+        case .first:
+            VStack(alignment: .leading, spacing: 0) {
+                title.type(18, 23, .semibold, .serif).lineLimit(3)
+                text?.type(14, 20, .regular, .default, Paper.secondary).lineLimit(2).padding(.top, 4)
+                caption.padding(.top, 5)
+            }
+        case .headline:
+            VStack(alignment: .leading, spacing: 3) {
+                title.type(15, 20, .medium).lineLimit(2)
+                caption
             }
         case .short:
             VStack(alignment: .leading, spacing: 4) {
@@ -683,6 +765,19 @@ private struct StoryDetail: View {
                     Text("Also in \(other.name)").type(12, 16, .semibold, .default, Paper.secondary)
                     Text(verbatim: [other.title, other.text].compactMap(\.self).joined(separator: "\n")).type(13, 19)
                     if let link = other.link { CopyLink(link: link) }
+                }
+                if !story.more.isEmpty {
+                    Hairline()
+                    Text("More on this").type(17, 22, .semibold, .serif).accessibilityAddTraits(.isHeader)
+                    ForEach(story.more) { report in
+                        let words = isShowingOriginal ? report.original : report.shown
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: words.title).type(14, 19, .semibold)
+                            if let text = words.text { Text(verbatim: text).type(13, 19) }
+                            Text(verbatim: report.caption).type(12, 16, .regular, .default, Paper.tertiary)
+                            if let link = report.link { CopyLink(link: link) }
+                        }
+                    }
                 }
             }
             .textSelection(.enabled)
@@ -737,7 +832,7 @@ private extension BriefScreen.Group.Heading {
 private extension BriefScreen.Story {
     var ink: Ink { topic?.ink ?? .plain }
     /// For a story without a topic.
-    var label: Text { sources.count > 1 ? Text("In several sources") : Text("Latest") }
+    var label: Text { Set(sources).count > 1 ? Text("In several sources") : Text("Latest") }
 }
 
 private extension BriefScreen.Group.Heading {

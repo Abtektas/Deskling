@@ -6,6 +6,7 @@ struct BriefView: View {
     let runner: BriefRunner
     @State private var isShowingSettings = false
     @State private var path: [BriefPart] = []
+    @Environment(\.appearsActive) private var isActive
 
     var body: some View {
         let screen = runner.contents.latest.map { BriefScreen($0, language: runner.language, area: runner.area, translatesNRK: runner.translatesNRK) }
@@ -43,6 +44,7 @@ struct BriefView: View {
             }
         }
         .task(id: runner.contents.latest?.date) { await runner.readDay() }
+        .onChange(of: isActive ? runner.contents.latest?.date : nil, initial: true) { _, shown in if shown != nil { runner.markRead() } }
         .task(id: runner.schedule) { await runner.checkNotifications() }
         .sheet(isPresented: $isShowingSettings) { BriefSettingsView(runner: runner) }
     }

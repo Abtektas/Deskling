@@ -28,9 +28,14 @@ public struct BriefOverview: Sendable, Equatable {
         }
 
         func hasText(_ index: Int) -> Bool { lines[index].text?.isEmpty == false }
-        func sources(_ index: Int) -> Int { 1 + (lines[index].others ?? []).count }
+        // Reports of one event that were put together take one place, and count for the first of them.
+        let under = Dictionary(grouping: lines.indices.filter { lines[$0].under != nil }) { lines[$0].under ?? $0 }
+        func sources(_ index: Int) -> Int {
+            // A source can have several reports of one event, and is still one source.
+            Set(([index] + under[index, default: []]).flatMap { [lines[$0].sourceID] + (lines[$0].others ?? []).map { $0.address?.absoluteString ?? $0.source } }).count
+        }
         let places = area == .everywhere ? [:] : Dictionary(uniqueKeysWithValues: lines.indices.map { ($0, lines[$0].place) })
-        let all = lines.indices.filter { lines[$0].topic != .officialWarnings }
+        let all = lines.indices.filter { lines[$0].topic != .officialWarnings && lines[$0].under == nil }
             .sorted { (lines[$1].date ?? .distantPast, $0) < (lines[$0].date ?? .distantPast, $1) }
         let newest = area == .everywhere ? all : all.filter { places[$0] == .norway }
         let words = Dictionary(uniqueKeysWithValues: all.map { ($0, SameStory.words(lines[$0].title)) })

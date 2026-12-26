@@ -1,6 +1,6 @@
 import Foundation
 
-/// Keeps the schedule, the sources and the latest brief in a folder that only the user can read.
+/// Keeps the schedule, the sources, the latest brief and the stories of the last days in a folder that only the user can read.
 public struct BriefStore: Sendable {
     public struct Contents: Codable, Sendable, Equatable {
         public var schedule = BriefSchedule()
@@ -48,7 +48,22 @@ public struct BriefStore: Sendable {
         return contents
     }
 
-    public func save(_ contents: Contents) throws {
+    private var memoryFile: URL { directory.appending(path: "seen.json") }
+
+    /// Nil when there is none, or when it is damaged. Then a story can come twice, and the next brief starts a new one.
+    public func loadMemory() -> BriefMemory? {
+        (try? Data(contentsOf: memoryFile)).flatMap { try? JSONDecoder().decode(BriefMemory.self, from: $0) }
+    }
+
+    /// Nil deletes it.
+    public func save(_ memory: BriefMemory?) throws {
+        if let memory { try write(memory, to: memoryFile) }
+        else if FileManager.default.fileExists(atPath: memoryFile.path) { try FileManager.default.removeItem(at: memoryFile) }
+    }
+
+    public func save(_ contents: Contents) throws { try write(contents, to: file) }
+
+    private func write(_ contents: some Encodable, to file: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         try JSONEncoder().encode(contents).write(to: file, options: .atomic)

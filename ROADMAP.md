@@ -1,10 +1,10 @@
 # Roadmap
 
-What Deskling can do, what is wrong or missing, and what comes next. This page describes version 1.0.0. There are no dates, because none are planned.
+What Deskling can do, what is wrong or missing, and what comes next. This page describes version 1.0.1. There are no dates, because none are planned.
 
 ## What is there
 
-Tested on one M4 Mac with macOS 27.3, by hand and with 159 unit tests:
+Tested on one M4 Mac with macOS 27.3, by hand and with 173 unit tests:
 
 - Chat with Apple's on-device model, with saved conversations and 12 ready-made prompts
 - Six tools: open an app, find files, open or show a file, read the system status, create a reminder, calculate. Opening a file and creating a reminder wait for your click.
@@ -12,7 +12,9 @@ Tested on one M4 Mac with macOS 27.3, by hand and with 159 unit tests:
 - In the brief: official warnings for one county or all of Norway, a colour for each kind of content, the day in one line, a way to jump to a topic, and reminders from today and the last 7 days, with older ones counted
 - A window that keeps its size and place after it is closed, after the app is quit and after a new version is installed
 - Opening at login: after a real restart the app opened by itself, and the brief it had missed was ready 12 seconds later.
-- The same story from several sources shown once, with the others named under it
+- The same story from several sources shown once, with the others named under it, and reports of one event in other words put together
+- No story again that was in the brief of an earlier day
+- All stories in blocks, one for each topic, source or country
 - Norwegian news translated to English on the Mac
 - A choice of Nordic news with Norway first, and ready-made sources for it, six of them in English
 - NRK's news stays Norwegian unless you choose its translation separately, because NRK asks that its titles and texts are not changed
@@ -45,7 +47,8 @@ In this order. Most of these need a person or another Mac.
 
 - Translations can be wrong. Read against the Norwegian, 56 of 70 real items were right in English. In Turkish 43 were, so Turkish is not offered. Typical mistakes are wordplay, compound words and headlines without context. After that count, 17 names and terms that came out wrong were kept Norwegian. In 45 other texts with such a term, 23 had it wrong before and none after, but one of them got worse elsewhere.
 - News can be under the wrong topic. On 1,099 headlines that the word rules had not been tuned on, they put 62 in a topic, and about 52 of those were right, as judged by an AI model. Three rules were corrected after that count.
-- The same story can appear more than once in the lists. Reports are joined only when most words of their titles and texts are the same. On news that the rules had not been tuned on, 17 pairs were joined and all were right, as judged by an AI model, but about 36 pairs about the same event stayed apart. The first screen also leaves out a story whose title shares two words with one that is already there, or that a third title links to it. Two reports with quite different titles can still both be shown.
+- The same story can appear more than once in the lists. On two days of news that the rules had not been tuned on, 404 stories with 67 repeats, 53 repeats were put under another report and 14 stayed, and 2 stories were put under the wrong one, as judged by an AI model. Short titles without a text, and a Norwegian report next to an English one that is not translated, are missed most. The first screen also leaves out a story whose title shares two words with one that is already there, or that a third title links to it. Two reports with quite different titles can still both be shown.
+- A story of an earlier day comes again when another source tells it in quite different words, because only the same article or nearly the same words count. A page that keeps its address and gets new contents every day is left out after the first day.
 - With Nordic news chosen, the country of a story can be wrong. The rules were checked on real stories, sorted by hand by an AI model before the rules ran:
 
   | Stories | World news that stayed with Norway | Norwegian or Nordic news put with the world |
@@ -79,14 +82,14 @@ Besides steps 1 to 4 above:
 - Opening the ready-made prompts from the menu next to the message field
 - The new page of the brief in the real window: clicks, keyboard and VoiceOver. So far it was only drawn off-screen, light and dark, wide and narrow.
 - The setting for the county of the official warnings, clicked by hand
-- The setting "News about", the "Nordic" section and the page with other world news in the real window. They were drawn off-screen with real news.
+- The setting "News about", the "Nordic" section and the page with other world news in the real window. They were drawn off-screen with real news. The same is true of the blocks on the page with all stories.
 - Nordic news on a normal weekday with every source. The news was from Christmas week, and three large sources were missing from the one weekday that was tried.
 - The look of the app icon in Finder and the Dock
 - "Make Text Bigger" clicked by hand. The brief, the chat and a confirmation were drawn off-screen with the largest text.
 
 ## Security
 
-A light review is done. All of the app's code was read once, by an AI model, including the last fixes of 0.1.1. The changes in 0.2.0, 0.3.0 and 1.0.0 had only a short review by the AI model that wrote them. The one of 0.2.0 led to four small fixes, and the one of 1.0.0 found nothing new. Together with a full scan that did not finish, it found 13 problems, 1 of medium and 12 of low severity. All have a fix. Of one, the short time between checking and opening a file, a small part remains, as listed under the known problems.
+A light review is done. All of the app's code was read once, by an AI model, including the last fixes of 0.1.1. The changes in 0.2.0, 0.3.0, 1.0.0 and 1.0.1 had only a short review by the AI model that wrote them. The one of 0.2.0 led to four small fixes, and the ones of 1.0.0 and 1.0.1 found nothing new. Together with a full scan that did not finish, it found 13 problems, 1 of medium and 12 of low severity. All have a fix. Of one, the short time between checking and opening a file, a small part remains, as listed under the known problems.
 
 This is not a full scan. Still to do:
 

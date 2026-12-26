@@ -37,6 +37,8 @@ public struct BriefScreen: Sendable, Equatable {
         public var sources: [String]
         /// What the others wrote, so that no text is taken for theirs.
         public var others: [Report]
+        /// Further reports about the same event, found by their words, so one of them can be about something else.
+        public var more: [Story] = []
         /// How old the story was when the brief was made, so that it stays true while the window is open.
         public var age: String?
         public var link: URL?
@@ -85,12 +87,14 @@ public struct BriefScreen: Sendable, Equatable {
     public let alertsLeftOut: Int
     /// Warnings that name other parts of the country than the chosen one.
     public let alertsElsewhere: Int
+    /// Stories that a brief of an earlier day had.
+    public let earlierLeftOut: Int
     /// Says that the chosen county had no warnings. Nil when there are some, or when a source could not be read.
     public let noAlerts: String?
 
     public init(_ brief: Brief, language: NewsLanguage, area: NewsArea = .everywhere, translatesNRK: Bool = false) {
         let overview = BriefOverview(brief, area: area)
-        let all = brief.news.enumerated().map { index, line in
+        var all = brief.news.enumerated().map { index, line in
             let original = Story.Words(title: line.title, text: line.text)
             let isNeeded = language == .english && line.isToTranslate(withNRK: translatesNRK)
             let place = area == .everywhere || line.topic == .officialWarnings ? .norway : line.place
@@ -102,6 +106,13 @@ public struct BriefScreen: Sendable, Equatable {
                          others: line.others ?? [],
                          age: line.date.flatMap { Self.age(from: $0, to: brief.date) }, link: line.link,
                          country: NewsRegion.neighbours.contains(place) ? place : nil)
+        }
+        for (index, line) in brief.news.enumerated() {
+            guard let first = line.under, all.indices.contains(first), brief.news[first].under == nil else { continue }
+            all[first].more.append(all[index])
+            // The details of the first story list only one level. The same words in two feeds of one website are shown once.
+            all[first].others += all[index].others.filter { $0.title != line.title || $0.text != line.text }
+            all[first].sources += all[index].sources
         }
         func group(_ heading: Group.Heading, _ lines: [Int]) -> Group? {
             lines.isEmpty ? nil : Group(id: heading, stories: lines.map { all[$0] })
@@ -118,7 +129,7 @@ public struct BriefScreen: Sendable, Equatable {
         alert = overview.alertsOnLand.first.map { all[$0] }
         alerts = [group(.onLand, overview.alertsOnLand), group(.atSea, overview.alertsAtSea), group(.cancelled, overview.alertsCancelled)].compactMap(\.self)
         alertCount = all.count(where: \.isWarning)
-        let newest = brief.news.indices.filter { !all[$0].isWarning }
+        let newest = brief.news.indices.filter { !all[$0].isWarning && brief.news[$0].under == nil }
             .sorted { (brief.news[$1].date ?? .distantPast, $0) < (brief.news[$0].date ?? .distantPast, $1) }
         /// By address, so that a source cannot put its stories under the heading of another one.
         func bySource(_ lines: [Int]) -> [Group] {
@@ -143,6 +154,7 @@ public struct BriefScreen: Sendable, Equatable {
         problems = brief.dayProblems + brief.problems.filter { !failures.contains($0) }
         alertsLeftOut = brief.warningsLeftOut ?? 0
         alertsElsewhere = brief.warningsElsewhere ?? 0
+        earlierLeftOut = brief.earlierLeftOut ?? 0
         noAlerts = brief.county.flatMap { county in
             brief.noWarningsFrom.map { String(localized: "No warnings for \(county.name) from \($0.formatted(.list(type: .and))) when this brief was made.") }
         }

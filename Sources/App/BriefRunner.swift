@@ -16,6 +16,7 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
     @ObservationIgnored var show: () -> Void = {}
     @ObservationIgnored private let store = BriefStore()
     @ObservationIgnored private var translation: Task<Void, Never>?
+    @ObservationIgnored private var memory: BriefMemory
     let timer = BriefTimer()
     /// The brief being made, or the check of a new source. Both use the network, so turning the brief off stops them.
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -29,7 +30,11 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
     }
 
     override init() {
-        contents = store.load()
+        var contents = store.load(), memory = store.loadMemory() ?? .init()
+        // Version 1.0.0 kept no memory. Its last brief is the start of one.
+        if memory.stories.isEmpty, let latest = contents.latest { memory.add(latest) }
+        contents.latest?.putReportsTogether()
+        (self.contents, self.memory) = (contents, memory)
         super.init()
         UNUserNotificationCenter.current().delegate = self
         for (center, name) in [(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification),
@@ -63,6 +68,8 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
             // The schedule and the sources stay for the next time.
             contents.latest = nil
             save()
+            memory = .init()
+            saveMemory()
         }
         timer.recheck()
         guard isOn && !wasOn else { return }
@@ -130,7 +137,15 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
                 for (line, text) in zip(part, texts) { contents.latest?.news[line].english = text }
                 save()
             }
+            // Now that everything is in English, a Norwegian report and an English one can be put together.
+            contents.latest?.putReportsTogether()
+            save()
         }
+    }
+
+    /// The brief is on screen in the window that the user works with, so its stories need not come again tomorrow.
+    func markRead() {
+        if let brief = contents.latest, memory.markRead(brief) { saveMemory() }
     }
 
     func setChosen(_ source: BriefSource, _ isChosen: Bool) {
@@ -183,8 +198,11 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
 
     /// False when there was no connection. Being stopped by the user is not a reason to try again.
     private func run(notifying: Bool, mustConnect: Bool) async -> Bool {
-        var brief: Brief
-        do { brief = try await BriefMaker(sources: contents.chosenSources, language: language, county: contents.county).make(mustConnect: mustConnect) } catch {
+        var brief: Brief, leftOut: [BriefMemory.Story]
+        do {
+            (brief, leftOut) = try await BriefMaker(sources: contents.chosenSources, language: language, county: contents.county)
+                .make(mustConnect: mustConnect, without: memory)
+        } catch {
             return error as? FeedError != .noConnection
         }
         if language == .english {
@@ -197,9 +215,15 @@ final class BriefRunner: NSObject, UNUserNotificationCenterDelegate, DailyBriefW
         guard !Task.isCancelled else { return true }
         contents.latest = brief
         save()
+        memory.add(brief, leftOut: leftOut)
+        saveMemory()
         translateTheRest()
         if notifying { await notify() }
         return true
+    }
+
+    private func saveMemory() {
+        do { try store.save(memory.stories.isEmpty ? nil : memory) } catch { problem = error.localizedDescription }
     }
 
     private func save() {

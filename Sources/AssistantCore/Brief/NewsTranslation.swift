@@ -75,8 +75,12 @@ enum KeptTerm: String, CaseIterable {
         }
     }
 
+    /// A house with several flats, which became a "four-bedroom" one. A similar word is translated well.
+    private static let similar = [(#"\bflermannsbolig(en|er|ene)?\b"#, "boligblokk$1"), (#"\bFlermannsbolig(en|er|ene)?\b"#, "Boligblokk$1")]
+
     static func hide(in text: String) -> String {
-        allCases.reduce(text) { $0.replacingOccurrences(of: $1.pattern, with: "\($1.name)$2", options: .regularExpression) }
+        let text = similar.reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) }
+        return allCases.reduce(text) { $0.replacingOccurrences(of: $1.pattern, with: "\($1.name)$2", options: .regularExpression) }
     }
 
     /// Nil when the translation lost a term.

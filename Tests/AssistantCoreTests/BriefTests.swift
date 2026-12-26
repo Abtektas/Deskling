@@ -8,7 +8,7 @@ private let html = "<p>First &amp; <b>best</b> line.</p><script>alert(1)</script
 private func rss(_ items: String) -> Data { Data("<rss version=\"2.0\"><channel><title>Feed</title>\(items)</channel></rss>".utf8) }
 
 private func item(_ title: String, _ text: String = "Short text.") -> String {
-    "<item><title>\(title)</title><description><![CDATA[\(text)]]></description><link>https://news.example/\(title.count)</link></item>"
+    "<item><title>\(title)</title><description><![CDATA[\(text)]]></description><link>https://news.example/\(title.hashValue.magnitude)</link></item>"
 }
 
 private func items(_ data: Data) throws -> [FeedItem] { try FeedParser.feed(in: data, limit: 20).items }
@@ -311,7 +311,7 @@ private final class FakeWeb: URLProtocol {
     }
 
     @Test func listsEverythingWithItsSource() async throws {
-        let brief = try await make { _, _ in rss((1...9).map { item("Item \($0)") }.joined()) }
+        let brief = try await make { url, _ in rss((1...9).map { item("Item \($0) of \(url.host()!)") }.joined()) }
         #expect(brief.events.count == 1 && brief.reminders.count == 1 && brief.problems.isEmpty)
         #expect(brief.news.map(\.source) == ["One", "One", "One", "One", "Two", "Two", "Two", "Two"])
         #expect(brief.news.allSatisfy { $0.link?.host() == "news.example" && $0.text == "Short text." })
@@ -355,7 +355,7 @@ private final class FakeWeb: URLProtocol {
             }
             let host = url.host()!
             return rss((1...6).map { "<item><title>No text \($0)</title><pubDate>\(Date.now.formatted(.iso8601))</pubDate><link>https://\(host)/\($0)</link></item>" }.joined()
-                + "<item><title>Elsewhere</title><link>https://other.example/x</link></item>")
+                + "<item><title>Elsewhere</title><link>https://other.example/\(host)</link></item>")
         }, day: Day(), itemsPerSource: 7).make()
         let asked = pages.withLock { $0 }
         #expect(asked.count == BriefMaker.maxPages && !asked.contains { $0.contains("other") })
@@ -389,21 +389,22 @@ private final class FakeWeb: URLProtocol {
 
     @Test func aDateInTheFutureCountsAsNoDate() async throws {
         let brief = try await make { url, _ in
-            url.host() == "one.example" ? rss((1...6).map { dated("Fremtid \($0)", hoursAgo: -48) }.joined()) : rss(dated("Ny", hoursAgo: 2) + dated("Klokke", hoursAgo: -0.5))
+            url.host() == "one.example" ? rss((1...6).map { dated("Fremtid \($0)", hoursAgo: -48, "") }.joined()) : rss(dated("Ny", hoursAgo: 2) + dated("Klokke", hoursAgo: -0.5))
         }
         #expect(brief.news.map(\.title) == ["Fremtid 1", "Fremtid 2", "Fremtid 3", "Fremtid 4", "Ny", "Klokke"])
         #expect(brief.news.map { $0.date == nil } == [true, true, true, true, false, false])
         let shown = BriefScreen(brief, language: .original).stories.flatMap(\.stories)
-        #expect(shown.count == 6 && BriefOverview(brief).lead.map { brief.news[$0].date != nil } == true)
+        #expect(shown.count == 6)
+        #expect(BriefOverview(brief).lead.map { brief.news[$0].date != nil } == true)
     }
 
     @Test func aSmallWordOrNumberMakesAnotherStory() async throws {
         let first = ["The water is not safe to drink", "Prisen øker med 5 prosent", "Broen åpner mandag"], second = ["The water is safe to drink", "Prisen øker med 15 prosent", "«Broen åpner mandag».", ]
         let brief = try await make { url, _ in
-            rss((url.host() == "one.example" ? first : second).map { "<item><title>\($0)</title><description>\(url.host()!)</description><link>https://\(url.host()!)/a</link></item>" }.joined())
+            rss((url.host() == "one.example" ? first : second).map { "<item><title>\($0)</title><description>\(url.host()!)</description><link>https://\(url.host()!)/\($0.utf8.count)</link></item>" }.joined())
         }
         #expect(brief.news.map(\.title) == first + second.prefix(2))
-        #expect(brief.news[2].text == "one.example" && brief.news[2].others == [Report(title: "«Broen åpner mandag».", text: "two.example", source: "Two", address: sources[1].url, link: URL(string: "https://two.example/a"))])
+        #expect(brief.news[2].text == "one.example" && brief.news[2].others == [Report(title: "«Broen åpner mandag».", text: "two.example", source: "Two", address: sources[1].url, link: URL(string: "https://two.example/24"))])
         let merged = BriefScreen(brief, language: .original).stories.flatMap(\.stories).first { $0.id == 2 }
         #expect(merged?.sources == ["one.example", "two.example"])
         #expect(merged?.source == "One (one.example)" && merged?.others.map(\.name) == ["Two (two.example)"])
@@ -1271,5 +1272,188 @@ private final class FakeWeb: URLProtocol {
         contents.area = .nordic
         contents.translatesNRK = true
         #expect(try JSONDecoder().decode(BriefStore.Contents.self, from: JSONEncoder().encode(contents)) == contents)
+    }
+}
+
+@Suite struct NewsGroupTests {
+    private func line(_ title: String, _ text: String, _ source: String = "A", isNorwegian: Bool = true) -> NewsLine {
+        var line = NewsLine(title: title, text: text, source: source, link: nil, topic: nil)
+        line.isNorwegian = isNorwegian
+        return line
+    }
+
+    /// Other news of the day, because how rare a word is decides.
+    private var others: [NewsLine] {
+        [("Skolen får nytt tak", "Elevene kan flytte tilbake til våren."), ("Laget vant kampen", "Keeperen ble matchvinner på bortebane."),
+         ("Prisen på kaffe øker", "Dårlige avlinger får skylden."), ("Ny bok om fjellvandring", "Forfatteren gikk hele kysten."),
+         ("Museet utvider utstillingen", "Gjestene får se flere malerier."), ("Festivalen avlyses", "Arrangøren mangler penger."),
+         ("Forskere fant sjelden sopp", "Den vokser bare i gammel skog."), ("Bonden høstet rekordstore gulrøtter", "Sommeren var varm og fuktig.")]
+            .map { line($0.0, $0.1, "Other") }
+    }
+
+    /// Joined words, other forms of a word, the other written Norwegian, and two reports that are only like a third one.
+    @Test func putsReportsOfOneEventTogether() {
+        let news = [
+            line("Bilbrann ved politistasjon i Storvik", "To biler sto i brann i nærheten av en politistasjon på Nordberget i Storvik."),
+            line("Brann i to biler ved politistasjon", "Det har brent i to kjøretøy ved politistasjonen på Nordberget i Storvik.", "B"),
+            line("En person omkommet i boligbrann på Sundøya", "En person er bekreftet omkommet i en brann i en flermannsbolig i Elvenes på Sundøya."),
+            line("Ein person omkom i bustadbrann", "Ein person er stadfesta omkomen i ein brann på Sundøya.", "B"),
+            line("Én omkom i boligbrann på Sundøya", "De pårørende er varslet etter brannen i Elvenes.", "C"),
+        ] + others
+        #expect(NewsGroups.leaders(in: news) == [1: 0, 3: 2, 4: 2])
+    }
+
+    /// Two fires, and two events of the same kind.
+    @Test func keepsOtherEventsApart() {
+        let news = [
+            line("Flere døde i brann på sykehjem i Brasil", "Minst 13 døde og flere ble skadd."), line("En person omkom i boligbrann på Sundøya", "De pårørende er varslet.", "B"),
+            line("Ranet på Torget", "En person ble ranet i formiddag.", "C"), line("Ranet i Parkveien", "To gutter ble truet med kniv.", "D"),
+        ] + others
+        #expect(NewsGroups.leaders(in: news).isEmpty)
+    }
+
+    @Test func comparesATranslationWithAnEnglishReport() {
+        var norwegian = line("Knølhvaler svømte i havna", "Folk strømmet til kaia i Storvik.")
+        let english = line("Humpback whales swimming in the harbour", "People came to the quay in Storvik to see the whales.", "E", isNorwegian: false)
+        #expect(NewsGroups.leaders(in: [norwegian, english] + others).isEmpty)
+        norwegian.english = TranslatedText(title: "Humpback whales swam in the harbour", text: "People flocked to the quay in Storvik.")
+        #expect(NewsGroups.leaders(in: [norwegian, english] + others) == [1: 0])
+    }
+
+    @Test func warningsAreNeverPutTogether() {
+        var first = line("Kraftig snø, oransje nivå, Storvik", "Det kommer mye snø i Storvik i kveld."), second = line("Kraftig snø, oransje nivå, Sundøya", "Det kommer mye snø på Sundøya i kveld.")
+        (first.topic, second.topic) = (.officialWarnings, .officialWarnings)
+        #expect(NewsGroups.leaders(in: [first, second] + others).isEmpty)
+    }
+
+    @Test func oneEventTakesOnePlaceAndLosesNothing() {
+        var brief = Brief(date: .now)
+        brief.news = [line("Bilbrann ved politistasjon i Storvik", "To biler sto i brann i nærheten av en politistasjon på Nordberget i Storvik."),
+                      line("Brann i to biler ved politistasjon", "Det har brent i to kjøretøy ved politistasjonen på Nordberget i Storvik.", "B")] + others
+        brief.putReportsTogether()
+        let screen = BriefScreen(brief, language: .original), all = screen.stories.flatMap(\.stories)
+        #expect(all.count == 9 && screen.storyCount == 9)
+        #expect(all.first { $0.id == 0 }?.more.map(\.id) == [1] && all.first { $0.id == 0 }?.sources == ["A", "B"])
+        #expect(!([screen.lead].compactMap(\.self) + screen.grid + screen.inShort).contains { $0.id == 1 })
+        #expect(screen.stories.flatMap(\.stories).first { $0.id == 0 }?.others.isEmpty == true)
+        brief.news[1].others = [Report(title: "Bilbrann", text: nil, source: "C")]
+        #expect(BriefScreen(brief, language: .original).stories.flatMap(\.stories).first { $0.id == 0 }?.others.count == 1)
+        // Two reports of one source are not several sources.
+        (brief.news[1].source, brief.news[1].others) = ("A", nil)
+        #expect(BriefScreen(brief, language: .original).stories.flatMap(\.stories).count == 9)
+        // A damaged file can name any place.
+        for place in [-1, 99, 1] {
+            brief.news[1].under = place
+            #expect(BriefScreen(brief, language: .original).stories.flatMap(\.stories).count <= 10)
+        }
+    }
+
+    @Test func manyStoriesAreComparedQuickly() {
+        let text = String(repeating: "samme lange tekst igjen og igjen ", count: 100)
+        let took = ContinuousClock().measure { _ = NewsGroups.leaders(in: (0..<2000).map { line("Samme tittel \($0)", text) }) }
+        #expect(took < .seconds(5))
+    }
+
+    @Test(arguments: [
+        ("https://www.a.example/x/1?utm_medium=rss", "https://a.example/x/1/", true), ("https://a.example/x?id=1", "https://a.example/x?id=2", false),
+        ("https://a.example/x#top", "http://a.example/x", true), ("https://a.example/1", "https://b.example/1", false),
+    ]) func knowsTheSameArticle(_ one: String, _ other: String, _ isSame: Bool) {
+        #expect((ArticleLink.key(URL(string: one)) == ArticleLink.key(URL(string: other))) == isSame)
+    }
+
+    @Test(arguments: ["https://a.example", "https://a.example/", "https://a.example/?utm_source=rss"]) func aFrontPageIsNoArticle(_ link: String) {
+        #expect(ArticleLink.key(URL(string: link)) == nil && ArticleLink.key(nil) == nil)
+    }
+}
+
+@Suite struct BriefMemoryTests {
+    private struct Day: BriefDay {
+        func events(on day: Date) async -> [Brief.Event]? { [] }
+        func reminders(on day: Date) async -> [Brief.Reminder]? { [] }
+    }
+    private let monday = Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 2, hour: 8))!
+    private let one = BriefSource(name: "One", url: URL(string: "https://one.example/feed")!), two = BriefSource(name: "Two", url: URL(string: "https://two.example/feed")!)
+    private func day(_ number: Int, hour: Int = 0) -> Date { Calendar.current.date(byAdding: .hour, value: number * 24 + hour, to: monday)! }
+    /// Without a date, as in feeds that keep a story for days.
+    private func story(_ title: String, _ path: String, _ text: String = "Kort tekst.") -> String {
+        "<item><title>\(title)</title><description>\(text)</description><link>https://one.example/\(path)</link></item>"
+    }
+    private func make(_ memory: inout BriefMemory, _ now: Date, _ feeds: [URL: String], isRead: Bool = true) async throws -> Brief {
+        let (brief, leftOut) = try await BriefMaker(sources: [one, two].filter { feeds[$0.url] != nil } + BriefSource.warnings.filter { feeds[$0.url] != nil },
+                                                    load: { url, _ in rss(feeds[url] ?? "") }, day: Day()).make(now: now, without: memory)
+        memory.add(brief, leftOut: leftOut)
+        if isRead { _ = memory.markRead(brief) }
+        return brief
+    }
+
+    @Test func aStoryComesOnceAndNotAgainOnTheThirdDay() async throws {
+        var memory = BriefMemory()
+        let old = story("Gammel sak om brua", "bru")
+        #expect(try await make(&memory, monday, [one.url: old]).news.count == 1)
+        for number in 1...12 {
+            let brief = try await make(&memory, day(number), [one.url: old + story("Ny sak \(number)", "ny\(number)")])
+            #expect(brief.news.map(\.title) == ["Ny sak \(number)"] && brief.earlierLeftOut == 1, "day \(number)")
+            #expect(BriefScreen(brief, language: .original).earlierLeftOut == 1)
+        }
+        // Forgotten a week after a feed had it last.
+        #expect(memory.stories.contains { $0.link == "one.example/bru" } && !memory.stories.contains { $0.link == "one.example/ny1" })
+    }
+
+    @Test func madeAgainOnTheSameDayItKeepsItsStories() async throws {
+        var memory = BriefMemory()
+        let feeds = [one.url: story("Sak en", "1") + story("Sak to", "2")]
+        for hour in [0, 3, 9] {
+            let brief = try await make(&memory, day(0, hour: hour), feeds)
+            #expect(brief.news.count == 2 && brief.earlierLeftOut == nil)
+        }
+        #expect(try await make(&memory, day(1), feeds).news.isEmpty)
+        // Also when all of it was left out.
+        #expect(try await make(&memory, day(1, hour: 5), feeds).earlierLeftOut == 2)
+    }
+
+    @Test func aBriefThatNobodySawIsNotRead() async throws {
+        var memory = BriefMemory()
+        let feeds = [one.url: story("Sak en", "1")]
+        _ = try await make(&memory, monday, feeds, isRead: false)
+        #expect(try await make(&memory, day(1), feeds).news.count == 1)
+        #expect(try await make(&memory, day(2), feeds).news.isEmpty)
+    }
+
+    @Test func knowsAnEditedTitleAndTheSameStoryElsewhereButNotNewsAboutIt() async throws {
+        var memory = BriefMemory()
+        let text = "Fjellbanen stenges hele helgen fordi skinnene ved Storvik må byttes, opplyser direktøren"
+        _ = try await make(&memory, monday, [one.url: story("Fjellbanen stenges hele helgen", "bane", text)])
+        func other(_ title: String, _ text: String) -> String { "<item><title>\(title)</title><description>\(text)</description><link>https://two.example/x\(title.count)</link></item>" }
+        let brief = try await make(&memory, day(1), [
+            one.url: story("Nå er Fjellbanen åpen igjen", "bane?utm_source=rss", "Helt ny tekst.") + story("Fjellbanen stenges hele helgen", "bane2", "Samme tittel, ny artikkel."),
+            two.url: other("Fjellbanen stenges hele helgen", "Kort.") + other("Direktøren: Fjellbanen stenges hele helgen", text) + other("Reisende raser etter at Fjellbanen ble stengt", "Mange kom for sent til hytta."),
+        ])
+        #expect(brief.news.map(\.title) == ["Fjellbanen stenges hele helgen", "Reisende raser etter at Fjellbanen ble stengt"])
+        #expect(brief.earlierLeftOut == 3)
+    }
+
+    @Test func warningsStay() async throws {
+        var memory = BriefMemory()
+        let source = BriefSource.warnings[1], feeds = [source.url: story("Snøskred, oransje nivå, Storvik", "skred")]
+        for number in 0...2 { #expect(try await make(&memory, day(number), feeds).news.count == 1) }
+        #expect(memory.stories.isEmpty)
+    }
+
+    @Test func isSavedApartAndSurvivesADamagedFile() throws {
+        let store = BriefStore(directory: .temporaryDirectory.appending(path: UUID().uuidString)), file = store.directory.appending(path: "seen.json")
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        #expect(store.loadMemory() == nil)
+        var brief = Brief(date: monday), memory = BriefMemory()
+        brief.news = [NewsLine(title: "Sak", text: nil, source: "One", link: nil, topic: nil)]
+        memory.add(brief)
+        #expect(memory.markRead(brief) && !memory.markRead(brief))
+        try store.save(memory)
+        #expect(store.loadMemory() == memory)
+        #expect(try FileManager.default.attributesOfItem(atPath: store.directory.path)[.posixPermissions] as? Int == 0o700)
+        try Data("{\"stories\":[{}".utf8).write(to: file)
+        #expect(store.loadMemory() == nil)
+        try store.save(BriefMemory?.none)
+        try store.save(BriefMemory?.none)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 }
