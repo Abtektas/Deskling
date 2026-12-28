@@ -451,7 +451,8 @@ private final class FakeWeb: URLProtocol {
             }, day: Day()).make()
             #expect(brief.news.count + brief.news.reduce(0) { $0 + ($1.others ?? []).count } == 12 * BriefMaker.itemsPerSource)
         }
-        #expect(took < .seconds(5))
+        // Only a guard against a time that explodes. An unoptimized build on GitHub's shared machine took 5.5 seconds.
+        #expect(took < .seconds(20))
     }
 
     @Test func mergingNeverHidesAStoryOfTheSameSourceOrBehindALongTitle() async throws {
