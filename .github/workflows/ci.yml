@@ -17,7 +17,8 @@ jobs:
         with:
           persist-credentials: false
       # The probe is left out because it needs the on-device model.
-      - run: swift test
+      # One test at a time, because some have a time limit and the shared machine has few cores.
+      - run: swift test --no-parallel
       - run: ./scripts/build-app.sh
       # The app to download is built here and not on a private Mac, so nothing of one can be in it. It is attached to a release by hand.
       - name: Check and pack the app
