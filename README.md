@@ -17,7 +17,7 @@ A new conversation starts with ready-made prompts for common tasks, which are al
 
 ## Status
 
-Version 1.0.2 does what this page describes, and was tested on one M4 Mac with macOS 27.3. Not tested are M1, macOS 26, a Mac that is asleep or off at the time of the brief, a person using VoiceOver, and "Open Anyway" and the permissions of the downloaded app on another Mac. It had a light security review, not a full scan.
+Version 1.0.2 does what this page describes, and was tested on one M4 Mac with macOS 27.3. Not tested are clicks and arrow keys on the new pages of the brief, M1, macOS 26, a Mac that is asleep or off at the time of the brief, a person using VoiceOver, and "Open Anyway" and the permissions of the downloaded app on another Mac. It had a light security review, not a full scan.
 
 The [roadmap](ROADMAP.md) lists what works, the known problems, what is not tested or missing, and what comes next.
 
@@ -41,7 +41,7 @@ The first screen is a page of coloured cards. At the top are the date, one line 
 
 **Nordic news, Norway first** is a choice under "News about" in the settings. The default is everywhere. With it, the top story is from Norway, the sections about a subject hold only Norwegian news, and the neighbouring countries and the rest of the world get a card each after them. Nothing is dropped, and official warnings stay as they are. Plain rules choose the country of a story: its source first, then the publisher's section, then the places, companies and people that it names. They can be wrong. On 120 real stories that the rules had not been tuned on, 6 of 29 world stories stayed with the Norwegian news, and 2 of 78 stories from Norway or its neighbours were put with the world news. [More numbers](ROADMAP.md#known-problems)
 
-**Sections** come from the publisher where it names one, in the address or the categories of a story, and from simple word rules on the Norwegian text where it does not. They can be wrong. On 144 real stories that the rules had not been tuned on, 132 were in a right section, 8 in a wrong one and 4 in none, as judged by an AI model. The app does not pick what matters to you. We tried, with word rules and with the on-device model, and neither was good enough to hide or promote news: on 195 real items the word rules were right in 10 of 23 picks, and the model in 17 of 36.
+**Sections** come from the publisher where it names one, in the address or the categories of a story, and from simple word rules on the Norwegian text where it does not. They can be wrong. On 144 real stories that the rules had not been tuned on, 132 were in a right section, 8 in a wrong one and 4 in none, as judged by an AI model. Some rules were corrected after that count. The app does not pick what matters to you. We tried, with word rules and with the on-device model, and neither was good enough to hide or promote news: on 195 real items the word rules were right in 10 of 23 picks, and the model in 17 of 36.
 
 ## Requirements
 
