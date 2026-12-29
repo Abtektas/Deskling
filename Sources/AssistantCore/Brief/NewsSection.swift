@@ -70,40 +70,43 @@ public enum NewsSection: String, Codable, Sendable, CaseIterable {
         .health: .health, .lawAndServices: .politics, .workAndSchool: .politics,
     ]
 
+    /// A start that also begins other words says which ones it does not mean: "regn" is rain, but "regning" is a bill and "regnskog"
+    /// a forest. A single researcher is left out, because news about anything quotes one.
+    ///
     /// Starts of words, in Norwegian (both written forms) and English.
     private static let rules: [(NewsSection, NSRegularExpression)] = [
         (.crime, """
             politi(et|mann|aksjon|jakt|patrulje)?\\b|police|siktet|sikta|tiltal|pågrep|varetekt|fengsl|fengsel|dømt|dømd|straffesak|tingrett|lagmannsrett|påtale|etterforsk
-            drap|drept|drepen|myrd|voldt|vold\\b|valds|knivst|kniv\\b|skutt|skyting|skjøt|ran\\b|ranet|rana|raner|tyv|stjål|stjal|innbrudd|innbrot|bedrag|svindl|hærverk|knust
-            narkotika|hasj|kokain|smugl|overgrep|terror|kriminal|gjeng|brann|brent|branner|ulykke|ulukke|kollisjon|frontkollisjon|massekollisjon|omkom|død i|døde i|døde etter|skadd|skadet|savnet|sakna|leteaksjon
-            redningsaksjon|redningsarbeid|personskad|dataangrep|dataangrip|datainnbr|hacke|crash|killed|murder|arrest|stabb|fire at|jailed|forvaring|eksplosjon|evakuer|drukn
+            \\p{L}*fengsel(et)?\\b|påkjør|i retten\\b|rettssal|ham?na i (fjord|sjø|vat)|havnet i (fjord|sjø|van)|drap|drept|drepen|myrd|voldt|vold\\b|valds|knivst|kniv\\b|skutt|skyting|skjøt\\b|ran\\b|ranet|(?-i:rana)\\b|raner|tyv|stjål|stjal|innbrudd|innbrot|bedrag|svindl|hærverk|knust
+            narkotika|hasj|kokain|smugl|overgrep|terror|kriminal|gjeng(en|er|ene|kriminal\\p{L}*|krig|leder|medlem\\p{L}*|miljø\\p{L}*)?\\b|brann|brent|\\p{L}*branner\\b|ulykke|ulukke|kollisjon|frontkollisjon|massekollisjon|omkom|død i|døde i|døde etter|skadd|skadet|savnet|sakna|leteaksjon
+            redningsaksjon|redningsarbeid|personskad|dataangrep|dataangrip|datainnbr|hacke|crash|accident|collision|collide|injured|killed|murder|arrest|stabb|fire at|jailed|forvaring|eksplosjon|evakuer|drukn
             """),
         (.weather, """
-            vær(et|varsel|melding|fenomen)?\\b|været|snø|regn(?!skap|e)|storm|uvær|flom|skred|kuling|kulde|mildvær|minusgrad|plussgrad|temperatur|vinterføre|glatt|farevarsel|meteorolog
-            trafikk(?!ulykk)|veiene|vegane|\\bE\\d+\\b|tog(et|ene|trafikk)?\\b|buss(en|er|ene)?\\b|trikk|fly(plass|avgang|trafikk|passasjer|reise|selskap)|ferge|ferje|tunnel|kolonnekjør|luftfart|strømbrudd|straumbrot|uten strøm|utan straum
-            kjøreforhold|brøyte|skiføre|weather|storm|snow|flight|nordlys\\b|turisme|reiseliv
+            vær(et|varsel|melding|fenomen)?\\b|været|(god|rus|ekstrem|sprett|jule|påske|helge|vinter|sommer)vær|sol(a|en)? skinn|solskinn|himmelfenomen|nordlys|snø|regn(?!skap|e|ing|skog)|storm(?!akt|berg|løp|kur)|uvær|flom|skred(?!der)|kuling|kulde|mildvær|minusgrad|plussgrad|temperatur|vinterføre|glatt|farevarsel|meteorolog
+            trafikk(?!ulykk)|\\p{L}*trafikken\\b|oslo s\\b|jernbane|bane nor\\b|t-bane|veiene|vegane|\\bE\\d+\\b|tog(et|ene|trafikk)?\\b|buss(en|er|ene)?\\b|trikk|fly(plass|avgang|trafikk|passasjer|reise|selskap)|ferge|ferje|tunnel|kolonnekjør|luftfart|strømbrudd|straumbrot|uten strøm|utan straum
+            kjøreforhold|brøyte|skiføre|weather|snow|flight|nordlys\\b|turisme|reiseliv
             """),
         (.politics, """
-            regjering|statsminister|statsråd|minister|storting|partilede|partiet|ap\\b|høyre\\b|frp\\b|sv\\b|krf\\b|venstre\\b|senterparti|støre|listhaug|vedum|solberg|budsjettfor|statsbudsjett|valg(et|kamp|år)?\\b|kommune|ordfører|politisk|politikk
-            asyl|innvandr|flyktning|udi\\b|beskyttelse i|forsvaret\\b|forsvars|nato|ambassad|diplomat|utenriks|krig(en)?\\b|våpenhvil|missil|partimåling|lederkamp|lov(forslag|endring)|høyesterett|skole|skule|barnehage|elever|barnevern|nav\\b|velferd|eldreomsorg|kirken?\\b
-            government|parliament|election|minister|asylum|defence|defense|samfunn|demonstr|beredskap|datatilsyn|personvern|familie\\b|aleneforeldre
+            regjering|statsminister|statsråd|byråd|president|trumps?\\b|putin|kongressen|folkerett|sanksjon|luftrom|militær|soldat|sivile\\b|på flukt|angrep(et|ene)? (på|mot)\\b|usa-angrep|eu\\b|eu-|ud\\b|reise(advar|åtvar|råd)|minister|storting|partilede|partiet|ap\\b|høyre\\b|frp\\b|sv\\b|krf\\b|venstre\\b|senterparti|støre|listhaug|vedum|solberg|budsjettfor|statsbudsjett|valg(et|kamp|år)?\\b|kommune|ordfører|politisk|politikk
+            asyl|innvandr|flyktning|udi\\b|beskyttelse i|forsvaret\\b|forsvars(?!spill)|nato|ambassad|diplomat|utenriks|krig(en)?\\b|våpenhvil|missil|partimåling|lederkamp|lov(forslag|endring)|høyesterett|skole|skule|barnehage|elever|barnevern|nav\\b|velferd|eldreomsorg|kirken?\\b
+            government|parliament|sanction|military|missile|congress\\b|senate|mps\\b|election|minister|asylum|defence|defense|samfunn|demonstr|beredskap|datatilsyn|personvern|familie\\b|aleneforeldre
             """),
         (.money, """
-            økonomi|kroner|milliard|million|prisen|priser|priskrig|dyrere|billig|rente|inflasjon|aksje|børs|fond\\b|sparer|sparing|lønn|løn\\b|arbeidsliv|arbeidsledig|jobb(en|er)?\\b|sjef(en)?\\b|ansatt|tilsett|permitter|konkurs|bedrift|selskapet|gründer|butikk|handel|salg|kjøpesenter|matvare
-            bolig(marked|pris|lån)|skatt(?!ejakt)|avgift|strømpris|norgespris|nettleie|vipps|bank(en)?\\b|gull(et|pris)?\\b|forbruker|posten\\b|økonomisk|streik|fagforening|næring|investor|krypto|oljefond|equinor|business|econom|wage
+            økonomi|kroner|milliard|million|prisen|priser|priskrig|dyrere|billig|rente|inflasjon|aksje|børs(?!te)|fond\\b|sparer|sparing|lønn|løn\\b|pensjon(?!ist)|pension(?!er)|arbeidsliv|arbeidsledig|jobb(en|er)?\\b|sjef(en)?\\b|ansatt|tilsett|permitter|konkurs|bedrift|selskapet|gründer|butikk|handel|salg|kjøpesenter|matvare
+            bolig(marked|pris|lån)|skatt(?!ejakt)|avgift|strømpris|norgespris|nettleie|vipps|bank(en)?\\b|gull(et|pris)?\\b|forbruker|posten\\b|økonomisk|streik|fagforening|næring(?!sst|sinn|srik)|investor|krypto|oljefond|equinor|business|econom|wage
             """),
         (.health, """
-            helse|sykehus|sjukehus|lege(r|n|ne|vakt|middel|midler)?\\b|fastlege|pasient|medisin|sykdom|sjukdom|kreft|vaksin|smitte|influensa|virus|epidemi|diagnose|psykisk|demens|alzheimer|hjerte(infarkt)?\\b|apotek|ernæring|kosthold|trening\\b
-            forsk(er|ere|ning|ing|ar|arar)|studie|universitet|vitenskap|klima|el niño|art(en|er)\\b|biologi|arkeolog|romfart|nasa\\b|planet|kunstig intelligens|\\bki\\b|\\bki-|openai|chatgpt|teknologi|health|hospital|research|scien|climate|natur(en)?\\b
+            helse|sykehus|sjukehus|lege(r|n|ne|middel|midler)?\\b|legevakt|barsel|fødsel(en|s)?\\b|hormon|resept|fastlege|pasient|medisin|sykdom|sjukdom|kreft|vaksin|smitte|influensa|virus|epidemi|diagnose|psykisk|demens|alzheimer|hjerte(infarkt)?\\b|apotek|ernæring|kosthold|trening\\b
+            forsk(ere|erne|ning|ing|arar)|studie|universitet|vitenskap|regnskog|klima|el niño|art(en|er)\\b|biologi|arkeolog|romfart|nasa\\b|planet|kunstig intelligens|\\bki\\b|\\bki-|openai|chatgpt|teknologi|health|hospital|research|scien|climate|natur(en)?\\b
             """),
         (.sport, """
-            fotball|landslag|eliteserie|premier league|champions league|kamp(en|er)?\\b|seier|mål(et|scorer)?\\b(?=.*kamp)|trener(en)?\\b|spiller(en|e|ne)?\\b|vm\\b|em\\b|ol\\b|nm\\b|verdenscup|langrenn|skiskyt|hopprenn|skihopp|alpin|håndball|handball|ishockey|hockey|sjakk|tennis|golf|sykkelritt|friidrett|medalje|mester(skap|en)?\\b
+            fotball|ledermål|hattrick|scoring|hoppuk|topplag|arsenal|chelsea|liverpool|tottenham|manchester (united|city)|landslag|eliteserie|premier league|champions league|kamp(en|er)?\\b|seier|mål(et|scorer)?\\b(?=.*kamp)|trener(en)?\\b|spiller(en|e|ne)?\\b|vm\\b|em\\b|ol\\b|nm\\b|verdenscup|langrenn|skiskyt|hopprenn|skihopp|alpin|håndball|handball|ishockey|hockey|sjakk|tennis|golf|sykkelritt|friidrett|medalje|mester(skap|en)?\\b
             haaland|ødegaard|klæbo|warholm|ingebrigtsen|magnus carlsen|hovland|brann-|rosenborg|vålerenga|tour de ski|football|world cup|olympic|league|idrett|løpet\\b|cup(en)?\\b
             """),
         (.culture, """
-            film(en|er)?\\b|tv-serie|serien?\\b|skuespill|artist|musikk|konsert|låt(a|en)?\\b|album|bok(a|en)?\\b|bøker|forfatter|roman(en)?\\b(?! \\()|teater|kunst(en|ner|nar|verk)?\\b|museum|museet|festival|kjendis|programleder|tv-profil|realit|podkast|humor|komedie|anmeldelse|terningkast
-            kong(en|efamilien|ehuset)?\\b|kong har|kong haa|kong cha|dronning|prins|slott|tradisjon|hyggelige historier|gudstjeneste|influenser|influencer|gjenbruk|oppskrift|friluftsliv
-            culture|movie|music|royal|king|queen|kåret til årets|sex-og-samliv|parforhold|kjæreste|bryllup
+            film(en|er)?\\b|tv-serie|serien?\\b|skuespill|artist|musikk|konsert|låt(a|en)?\\b|album|bok(a|en)?\\b|bøker|forfatter|roman(en)?\\b(?! \\()|teater|kunst(en|ner|nar|verk)?\\b|museum|museet|festival|kjendis|programleder|tv-profil|realit(?!et)|podkast|humor|komedie|anmeldelse|terningkast
+            kong(en|efamilien|ehuset)?\\b|kong har|kong haa|kong cha|dronning|prins(?!ipp)|slott|tradisjon|hyggelige historier|gudstjeneste|influenser|influencer|gjenbruk|oppskrift|friluftsliv
+            culture|movie|music|royal|king\\b|queen\\b|kåret til årets|sex-og-samliv|parforhold|kjæreste|bryllup
             """),
     ].map { section, words in
         let list = words.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "|")

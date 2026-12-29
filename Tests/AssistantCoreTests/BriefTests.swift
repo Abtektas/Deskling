@@ -1230,6 +1230,26 @@ private final class FakeWeb: URLProtocol {
     ])
     func wordsDecide(_ title: String, _ expected: NewsSection) { #expect(section(title) == expected) }
 
+    /// Each one starts like a word of a section and means something else.
+    @Test(arguments: [
+        ("Regningen kom på mandag", NewsSection.weather), ("Tiltak for regnskogen", .weather), ("Skreddersydd dress til alle", .weather),
+        ("Stormakter møtes", .weather), ("Gjengjeldelse er ventet", .crime), ("Skjøteledninger til salgs", .crime), ("Prinsippet er enkelt", .culture),
+        ("Realiteten er en annen", .culture), ("Børsten er byttet ut", .money), ("Pensjonisten fant en hval", .money),
+    ])
+    func anotherWordWithTheSameStartIsNotMeant(_ title: String, _ wrong: NewsSection) { #expect(section(title) != wrong) }
+
+    @Test func theEndOfAJoinedWordCounts() {
+        #expect(section("Juletrafikken over fjellet") == .weather)
+        #expect(section("Jobber i kvinnefengsel") == .crime)
+        #expect(section("Flere skolebranner i Storvik") == .crime)
+    }
+
+    /// News about anything quotes a researcher, and an accident ends at a hospital.
+    @Test func aWordInPassingDoesNotDecide() {
+        #expect(section("Ny president i Storvik", "Et eksperiment, mener forsker.") == .politics)
+        #expect(section("Bil hamna i fjorden", "Éin person vart frakta til sjukehus.") == .crime)
+    }
+
     @Test func thePublisherComesFirst() {
         #expect(section("Politiet fikk snø i hatten") != .sport)
         #expect(section("Politiet fikk snø i hatten", link: "https://a.example/sport/i/abc/politiet") == .sport)
@@ -1351,6 +1371,33 @@ private final class FakeWeb: URLProtocol {
             line("Én omkom i boligbrann på Sundøya", "De pårørende er varslet etter brannen i Elvenes.", "C"),
         ] + others
         #expect(NewsGroups.leaders(in: news) == [1: 0, 3: 2, 4: 2])
+    }
+
+    /// One is in the other written form of Norwegian, and says nearly nothing in the same letters.
+    @Test func readsBothFormsOfNorwegian() {
+        #expect(NewsGroups.inOneSpelling("hamna") == NewsGroups.inOneSpelling("havna"))
+        #expect(NewsGroups.inOneSpelling("alvorleg") == "alvorlig" && NewsGroups.inOneSpelling("sjukehus") == "sykehus")
+        let news = [line("Bil hamna i fjorden – alvorleg tilstand for ein person", "Ein person vart frakta til sjukehus i helikopter frå Storvik."),
+                    line("Mann alvorlig skadet etter at bil havnet i vannet", "En bil kjørte i fjorden i Storvik. Føreren er fløyet til sykehus.", "B")] + others
+        #expect(NewsGroups.leaders(in: news) == [1: 0])
+    }
+
+    /// Reports of one match share little more than the name of the team.
+    @Test func aRareNameInSportIsOneMatch() {
+        func sport(_ title: String, _ text: String, _ source: String, hours: Double = 0, _ subject: NewsSection? = .sport) -> NewsLine {
+            var line = line(title, text, source)
+            (line.subject, line.date) = (subject, Date(timeIntervalSince1970: 1_800_000_000 + hours * 3600))
+            return line
+        }
+        let first = sport("Freste mot dommeren da Storvik snublet", "Treneren var misfornøyd.", "A", nil)
+        let second = sport("Storvik-smell på bortebane: – Hva har skjedd?", "En assist var ikke nok mot bunnlaget.", "B", hours: 2)
+        #expect(NewsGroups.leaders(in: [first, second] + others) == [1: 0])
+        // Another day, or no sport.
+        #expect(NewsGroups.leaders(in: [first, sport(second.title, second.text!, "B", hours: 30)] + others).isEmpty)
+        #expect(NewsGroups.leaders(in: [first, sport(second.title, second.text!, "B", hours: 2, .crime)] + others).isEmpty)
+        // Two athletes with one first name.
+        #expect(NewsGroups.leaders(in: [sport("Skirennet i dag vant Fredrik Aas", "Han jublet foran publikum i bakken hjemme.", "A"),
+                                          sport("Tennisfinalen tapte Fredrik Moe", "Skuffet spiller fikk trøst av familien sin.", "B")] + others).isEmpty)
     }
 
     /// Two fires, and two events of the same kind.

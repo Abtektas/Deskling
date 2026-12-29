@@ -31,12 +31,50 @@ enum NewsGroups {
                 found.append(Pair(one: known[pair.one], other: known[pair.other], likeness: pair.likeness, sharedWords: pair.sharedWords))
             }
         }
+        found += sameMatch(lines.map { news[$0] })
         var leaders: [Int: Int] = [:]
         for group in groups(found, count: lines.count) {
             let first = group.first { news[lines[$0]].text?.isEmpty == false } ?? group[0]
             for story in group where story != first { leaders[lines[story]] = lines[first] }
         }
         return leaders
+    }
+
+    /// Reports on one match have few words in common: one tells the result, another what the coach said. But a team or an
+    /// athlete seldom has two on one day, so a rare name in both titles is enough there.
+    private static func sameMatch(_ news: [NewsLine]) -> [Pair] {
+        let texts = news.map { "\($0.title). \(($0.text ?? "").limited(to: maxText))" }
+        // A name is never written small, and at least once it is written large inside a sentence.
+        var small: Set<String> = [], inside: Set<String> = [], stories: [String: Int] = [:]
+        for text in texts {
+            var all: Set<String> = []
+            for match in text.matches(of: #/\p{L}+/#) {
+                let name = Self.name(String(match.output)), before = text[..<match.range.lowerBound].suffix(2)
+                if match.output.first?.isUppercase != true { small.insert(name) } else if before.contains(#/^[\p{L}\p{N},] $/#) { inside.insert(name) }
+                all.insert(name)
+            }
+            for name in all { stories[name, default: 0] += 1 }
+        }
+        let names = news.map { line in
+            // Without a first name: two athletes can share it.
+            Set(line.title.matches(of: #/\p{Lu}\p{L}{3,}\b(?! \p{Lu}\p{Ll})/#).map { Self.name(String($0.output)) }
+                .filter { !small.contains($0) && inside.contains($0) && stories[$0, default: 0] <= maxStoriesOfName })
+        }
+        return news.indices.flatMap { one in
+            news.indices.dropFirst(one + 1).compactMap { other in
+                let subjects = [news[one].subject, news[other].subject]
+                guard subjects.contains(.sport), subjects.allSatisfy({ $0 == .sport || $0 == nil }), !names[one].isDisjoint(with: names[other]),
+                      let first = news[one].date, let second = news[other].date, abs(first.timeIntervalSince(second)) < matchReports else { return nil }
+                return Pair(one: one, other: other, likeness: veryAlike, sharedWords: 1)
+            }
+        }
+    }
+
+    private static let maxStoriesOfName = 4, matchReports: TimeInterval = 12 * 3600
+
+    private static func name(_ word: String) -> String {
+        let word = word.lowercased()
+        return word.hasSuffix("s") ? String(word.dropLast()) : word
     }
 
     private struct Pair { let one: Int, other: Int, likeness: Double, sharedWords: Int }
@@ -54,7 +92,7 @@ enum NewsGroups {
         private static func words(_ text: String) -> [String] {
             // Some publishers hide hyphens in long words.
             text.limited(to: maxText).precomposedStringWithCanonicalMapping.lowercased().replacing("\u{AD}", with: "")
-                .split { !$0.isLetter && !$0.isNumber }.map(String.init)
+                .split { !$0.isLetter && !$0.isNumber }.map { NewsGroups.inOneSpelling(String($0)) }
         }
 
         private static func pieces(_ words: [String]) -> Set<String> {
@@ -71,6 +109,25 @@ enum NewsGroups {
             return pieces
         }
     }
+
+    /// NRK writes many stories in the other written form of Norwegian. Both forms of the most common differences become one here:
+    /// "hamna" and "havnet", "alvorleg" and "alvorlig", "sjukehus" and "sykehus". The result is only compared, never shown.
+    static func inOneSpelling(_ word: String) -> String {
+        if let same = otherForm[word] { return same }
+        var word = word
+        for (start, same) in otherStarts where word.hasPrefix(start) {
+            word = same + word.dropFirst(start.count)
+            break
+        }
+        for (end, same) in otherEnds where word.count > end.count + 2 && word.hasSuffix(end) { return word.dropLast(end.count) + same }
+        return word
+    }
+
+    private static let otherForm = [
+        "ikkje": "ikke", "frå": "fra", "meir": "mer", "berre": "bare", "gjekk": "gikk", "kjem": "kommer", "fekk": "fikk", "vart": "ble", "saka": "saken",
+    ]
+    private static let otherStarts = [("sjuk", "syk"), ("hamn", "havn"), ("kv", "hv"), ("åtvar", "advar"), ("løys", "løs"), ("auk", "øk")]
+    private static let otherEnds = [("leg", "lig"), ("lege", "lige"), ("legare", "ligere"), ("ane", "ene"), ("ar", "er")]
 
     /// Say nothing about what a story is about.
     private static let common: Set<String> = [

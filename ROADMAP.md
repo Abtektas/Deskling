@@ -1,6 +1,6 @@
 # Roadmap
 
-What Deskling can do, what is wrong or missing, and what comes next. This page describes version 1.0.2. There are no dates, because none are planned.
+What Deskling can do, what is wrong or missing, and what comes next. This page describes version 1.0.3. There are no dates, because none are planned.
 
 ## What is there
 
@@ -46,8 +46,8 @@ In this order. Most of these need a person or another Mac.
 **Morning Brief**
 
 - Translations can be wrong. Read against the Norwegian, 56 of 70 real items were right in English. In Turkish 43 were, so Turkish is not offered. Typical mistakes are wordplay, compound words and headlines without context. After that count, 18 names and terms that came out wrong were kept from the translation. In 45 other texts with such a term, 23 had it wrong before and none after, but one of them got worse elsewhere.
-- News can be in the wrong section. On 144 stories of two days that the rules had not been tuned on, 132 were in a right section, 8 in a wrong one and 4 in none, as judged by an AI model. Without the sources that write about one subject only, it was 80, 8 and 4 of 92. Some rules were corrected after that count, and it was not repeated on other stories. A story can fit two sections, and either counted as right. The days were from Christmas week.
-- The same story can appear more than once in the lists. On two days of news that the rules had not been tuned on, 404 stories with 67 repeats, 53 repeats were put under another report and 14 stayed, and 2 stories were put under the wrong one, as judged by an AI model. Short titles without a text, and a Norwegian report next to an English one that is not translated, are missed most. The first screen also leaves out a story whose title shares two words with one that is already there, or that a third title links to it. Two reports with quite different titles can still both be shown.
+- News can be in the wrong section. On 180 stories of two days that the rules had not been tuned on, 156 were in a right section, 10 in a wrong one and 14 in none, as judged by an AI model. With the rules of 1.0.2 it was 145, 11 and 24. One rule was corrected after that count, and it was not repeated on other stories. An earlier count for 1.0.2, on other days, had 132, 8 and 4 of 144. A story can fit two sections, and either counted as right. The days were from Christmas week.
+- The same story can appear more than once in the lists. On two days of news that the changes in 1.0.3 were not tuned on, 277 stories with 51 repeats, 46 repeats were put under another report and 5 stayed, and no story was put under a wrong one, as judged by an AI model. With the rules of 1.0.2 it was 43. On two earlier days, 404 stories with 67 repeats, 1.0.2 found 53 and put 2 stories under the wrong one. In sport, a rare name in two titles within 12 hours is enough, so two different stories about one athlete can be put together. Short titles without a text, and a Norwegian report next to an English one that is not translated, are missed most. The first screen also leaves out a story whose title shares two words with one that is already there, or that a third title links to it. Two reports with quite different titles can still both be shown.
 - A story of an earlier day comes again when another source tells it in quite different words, because only the same article or nearly the same words count. A page that keeps its address and gets new contents every day is left out after the first day.
 - With Nordic news chosen, the country of a story can be wrong. The rules were checked on real stories, sorted by hand by an AI model before the rules ran:
 
@@ -89,7 +89,7 @@ Besides steps 1 to 4 above:
 
 ## Security
 
-A light review is done. All of the app's code was read once, by an AI model, including the last fixes of 0.1.1. The changes in 0.2.0, 0.3.0, 1.0.0, 1.0.1 and 1.0.2 had only a short review by the AI model that wrote them. The one of 0.2.0 led to four small fixes, and the later ones found nothing new. Together with a full scan that did not finish, it found 13 problems, 1 of medium and 12 of low severity. All have a fix. Of one, the short time between checking and opening a file, a small part remains, as listed under the known problems.
+A light review is done. All of the app's code was read once, by an AI model, including the last fixes of 0.1.1. The changes in 0.2.0, 0.3.0, 1.0.0, 1.0.1, 1.0.2 and 1.0.3 had only a short review by the AI model that wrote them. The one of 0.2.0 led to four small fixes, and the later ones found nothing new. Together with a full scan that did not finish, it found 13 problems, 1 of medium and 12 of low severity. All have a fix. Of one, the short time between checking and opening a file, a small part remains, as listed under the known problems.
 
 This is not a full scan. Still to do:
 
