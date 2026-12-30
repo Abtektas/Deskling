@@ -96,6 +96,9 @@ struct ChatView: View {
     @FocusState private var typing: Bool
     @State private var draft = ""
     @State private var insertion: TextSelection?
+    @State private var position = ScrollPosition(edge: .bottom)
+    /// False while an earlier part of the chat is being read.
+    @State private var followsEnd = true
 
     private var problem: String? { SystemLanguageModel.default.availability.problem }
 
@@ -116,6 +119,19 @@ struct ChatView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .defaultScrollAnchor(.bottom)
+                .scrollPosition($position)
+                // The anchor alone stays at the top when a chat that fitted in the window no longer does, and then new replies are not followed.
+                .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
+                    if old.containerSize == new.containerSize && old.contentSize == new.contentSize {
+                        followsEnd = new.visibleRect.maxY >= new.contentSize.height - 24
+                    } else if followsEnd {
+                        position.scrollTo(edge: .bottom)
+                    }
+                }
+                .onChange(of: conversation.turns.count) {
+                    followsEnd = true
+                    position.scrollTo(edge: .bottom)
+                }
             }
 
             if model.respondingIn == conversation.id, let request = model.confirmations.current,

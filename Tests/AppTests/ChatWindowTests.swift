@@ -31,10 +31,10 @@ final class ChatWindow {
     let window: NSWindow
     private let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
 
-    init(responding: Bool = false) {
+    init(responding: Bool = false, turns: Int = 2) {
         _ = NSApplication.shared.setActivationPolicy(.prohibited)
         var conversation = Conversation()
-        conversation.turns = ["one", "two"].map { var turn = Turn(prompt: $0); turn.reply = "A short reply."; return turn }
+        conversation.turns = (1...turns).map { var turn = Turn(prompt: "Question \($0)"); turn.reply = "A short reply."; return turn }
         model = ChatModel(store: ConversationStore(directory: folder), respondingIn: responding ? conversation.id : nil)
         window = Window(contentRect: .init(x: 0, y: 0, width: 900, height: 600),
                         styleMask: [.titled, .resizable, .closable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -62,6 +62,13 @@ final class ChatWindow {
     /// The message field is the last one: a card above it can have a field too, even one that is scrolled out of its view.
     var field: NSTextField? {
         views.compactMap { $0 as? NSTextField }.last(where: \.isEditable)
+    }
+    var chatView: NSScrollView? {
+        views.compactMap { $0 as? NSScrollView }.filter { !($0.documentView is NSTableView) }.max { $0.frame.height < $1.frame.height }
+    }
+    /// Points between the end of the chat and the end of what is visible of it. Nil when there is no chat.
+    var restBelow: CGFloat? {
+        chatView.flatMap { scroll in scroll.documentView.map { $0.frame.height - scroll.contentView.bounds.maxY + scroll.contentInsets.bottom } }
     }
     func place(_ view: NSView) -> CGRect { view.convert(view.bounds, to: nil) }
 
@@ -103,5 +110,29 @@ final class ChatWindow {
             chat.model.confirmations.answer(false, for: try #require(chat.model.confirmations.currentID))
             _ = await answer.value
         }
+    }
+
+    @Test func theLastReplyStaysInViewWhenTheWindowGetsSmaller() async throws {
+        let chat = ChatWindow(turns: 8)
+        defer { chat.close() }
+        // Large first, where all of it fits, so that nothing is scrolled yet.
+        for size in [CGSize(width: 1916, height: 1000), .init(width: 620, height: 472), .init(width: 1180, height: 800), .init(width: 620, height: 472)] {
+            try await chat.resize(size.width, size.height)
+            let rest = try #require(chat.restBelow)
+            #expect(rest < 2, "\(size): \(rest) points are below the visible part")
+        }
+    }
+
+    @Test func anEarlierPartStaysInViewWhileItIsRead() async throws {
+        let chat = ChatWindow(turns: 30)
+        defer { chat.close() }
+        try await chat.resize(620, 472)
+        #expect(try #require(chat.restBelow) < 2)
+        let scroll = try #require(chat.chatView)
+        scroll.contentView.scroll(to: .init(x: 0, y: 300))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        try await chat.settle()
+        try await chat.resize(620, 600)
+        #expect(try #require(chat.restBelow) > 500)
     }
 }
