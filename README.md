@@ -17,7 +17,7 @@ A new conversation starts with ready-made prompts for common tasks, which are al
 
 ## Status
 
-Version 1.0.4 does what this page describes, and was tested on one M4 Mac with macOS 27.3. Not tested are clicks and arrow keys on the new pages of the brief, M1, macOS 26, a Mac that is asleep or off at the time of the brief, a person using VoiceOver, and "Open Anyway" and the permissions of the downloaded app on another Mac. It had a light security review, not a full scan.
+Version 1.0.5 does what this page describes, and was tested on one M4 Mac with macOS 27.3. Not tested are clicks and arrow keys on the new pages of the brief, M1, macOS 26, a Mac that is asleep or off at the time of the brief, a person using VoiceOver, and "Open Anyway" and the permissions of the downloaded app on another Mac. It had a light security review, not a full scan.
 
 The [roadmap](ROADMAP.md) lists what works, the known problems, what is not tested or missing, and what comes next.
 
