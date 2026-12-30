@@ -12,5 +12,6 @@ let package = Package(
         .target(name: "FakeMac", dependencies: ["AssistantCore"]),
         .executableTarget(name: "Probe", dependencies: ["AssistantCore", "FakeMac"]),
         .testTarget(name: "AssistantCoreTests", dependencies: ["AssistantCore", "FakeMac"]),
+        .testTarget(name: "AppTests", dependencies: ["App", "AssistantCore"]),
     ]
 )

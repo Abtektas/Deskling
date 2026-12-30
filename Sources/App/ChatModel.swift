@@ -20,7 +20,7 @@ final class ChatModel {
     var storageError: String?
     let confirmations = ConfirmationQueue()
 
-    @ObservationIgnored private let store = ConversationStore.standard
+    @ObservationIgnored private let store: ConversationStore
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Identifies the current reply. A stopped one may still be stuck behind a permission dialog.
     @ObservationIgnored private var replyID: UUID?
@@ -28,7 +28,9 @@ final class ChatModel {
         await confirmations.ask($0)
     }
 
-    init() {
+    init(store: ConversationStore = .standard, respondingIn: Conversation.ID? = nil) {
+        self.store = store
+        self.respondingIn = respondingIn
         conversations = store.load()
         if conversations.isEmpty { conversations = [Conversation()] }
     }

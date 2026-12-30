@@ -148,6 +148,9 @@ struct ChatView: View {
             }
             .padding()
         }
+        // The split view asks for the smallest size of this column and makes the window's content at least that high. Without a
+        // width, a text that wraps is measured one letter wide: over a thousand points, and the message bar left the window.
+        .frame(minWidth: 380, minHeight: 0, alignment: .bottom)
         .navigationTitle(conversation.title ?? String(localized: "New Conversation"))
         .onAppear {
             if model.wantsTyping { typing = true } else { sidebarFocus.wrappedValue = true }
