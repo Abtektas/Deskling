@@ -1,16 +1,17 @@
 # Roadmap
 
-What Deskling can do, what is wrong or missing, and what comes next. This page describes version 1.0.3. There are no dates, because none are planned.
+What Deskling can do, what is wrong or missing, and what comes next. This page describes version 1.0.4. There are no dates, because none are planned.
 
 ## What is there
 
-Tested on one M4 Mac with macOS 27.3, by hand and with 177 unit tests:
+Tested on one M4 Mac with macOS 27.3, by hand and with 183 automatic tests:
 
 - Chat with Apple's on-device model, with saved conversations and 12 ready-made prompts
 - Six tools: open an app, find files, open or show a file, read the system status, create a reminder, calculate. Opening a file and creating a reminder wait for your click.
 - Morning Brief: a daily front page with events, reminders, official warnings and news from the sources you choose. It is made at its set time, or later the same day when the app was closed at that time.
 - In the brief: official warnings for one county or all of Norway, the day in one line, and reminders from today and the last 7 days, with older ones counted
 - A window that keeps its size and place after it is closed, after the app is quit and after a new version is installed
+- An approval card that leaves the message field in the window. Up to 1.0.3 the message field left it when a card appeared. An automatic test now opens both kinds of card, with a short and a long text, in a real window at three sizes.
 - Opening at login: after a real restart the app opened by itself, and the brief it had missed was ready 12 seconds later.
 - The same story from several sources shown once, with the others named under it, and reports of one event in other words put together
 - No story again that was in the brief of an earlier day
@@ -84,12 +85,13 @@ Besides steps 1 to 4 above:
 - The setting for the county of the official warnings, clicked by hand
 - The setting "News about", the cards and the pages of the sections in the real window, with the arrow keys. They were drawn off-screen with real news, light and dark, in three widths and with bigger text.
 - Nordic news on a normal weekday with every source. The news was from Christmas week, and three large sources were missing from the one weekday that was tried.
+- An approval card in full screen
 - The look of the app icon in Finder and the Dock
 - "Make Text Bigger" clicked by hand. The brief, the chat and a confirmation were drawn off-screen with the largest text.
 
 ## Security
 
-A light review is done. All of the app's code was read once, by an AI model, including the last fixes of 0.1.1. The changes in 0.2.0, 0.3.0, 1.0.0, 1.0.1, 1.0.2 and 1.0.3 had only a short review by the AI model that wrote them. The one of 0.2.0 led to four small fixes, and the later ones found nothing new. Together with a full scan that did not finish, it found 13 problems, 1 of medium and 12 of low severity. All have a fix. Of one, the short time between checking and opening a file, a small part remains, as listed under the known problems.
+A light review is done. All of the app's code was read once, by an AI model, including the last fixes of 0.1.1. The changes in 0.2.0, 0.3.0, 1.0.0, 1.0.1, 1.0.2, 1.0.3 and 1.0.4 had only a short review by the AI model that wrote them. The one of 0.2.0 led to four small fixes, and the later ones found nothing new. Together with a full scan that did not finish, it found 13 problems, 1 of medium and 12 of low severity. All have a fix. Of one, the short time between checking and opening a file, a small part remains, as listed under the known problems.
 
 This is not a full scan. Still to do:
 

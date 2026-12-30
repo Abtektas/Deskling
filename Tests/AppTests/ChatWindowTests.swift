@@ -22,6 +22,11 @@ final class ChatWindow {
         }
     }
 
+    /// Keeps its size on a screen that is smaller, such as the one of a test machine.
+    private final class Window: NSWindow {
+        override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+    }
+
     let model: ChatModel
     let window: NSWindow
     private let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
@@ -31,8 +36,8 @@ final class ChatWindow {
         var conversation = Conversation()
         conversation.turns = ["one", "two"].map { var turn = Turn(prompt: $0); turn.reply = "A short reply."; return turn }
         model = ChatModel(store: ConversationStore(directory: folder), respondingIn: responding ? conversation.id : nil)
-        window = NSWindow(contentRect: .init(x: 0, y: 0, width: 900, height: 600),
-                          styleMask: [.titled, .resizable, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        window = Window(contentRect: .init(x: 0, y: 0, width: 900, height: 600),
+                        styleMask: [.titled, .resizable, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let view = NSHostingView(rootView: Root(model: model, conversation: conversation))
         view.sizingOptions = [.minSize]
@@ -83,12 +88,17 @@ final class ChatWindow {
     @Test func anApprovalKeepsTheMessageFieldInTheWindow() async throws {
         let chat = ChatWindow(responding: true)
         defer { chat.close() }
-        for title in ["Buy milk", String(repeating: "Buy milk and bread for the week. ", count: 30)] {
-            let answer = Task { await chat.model.confirmations.ask(.createReminder(title: title, due: .now)) }
+        let long = String(repeating: "Buy milk and bread for the week. ", count: 30)
+        let requests: [(name: String, request: ConfirmationRequest)] = [
+            ("reminder", .createReminder(title: "Buy milk", due: .now)), ("long reminder", .createReminder(title: long, due: .now)),
+            ("file", .openFile(path: "/Users/Shared/list.txt")), ("long file", .openFile(path: "/Users/Shared/" + long)),
+        ]
+        for (name, request) in requests {
+            let answer = Task { await chat.model.confirmations.ask(request) }
             for size in sizes {
                 try await chat.resize(size.width, size.height)
                 #expect(chat.model.confirmations.current != nil)
-                try chat.expectWhole("reminder, \(title.count) characters, \(size)", size)
+                try chat.expectWhole("\(name), \(size)", size)
             }
             chat.model.confirmations.answer(false, for: try #require(chat.model.confirmations.currentID))
             _ = await answer.value
